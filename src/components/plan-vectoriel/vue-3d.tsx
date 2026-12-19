@@ -1,0 +1,326 @@
+"use client";
+
+import { useMemo } from "react";
+import { Canvas } from "@react-three/fiber";
+import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
+import * as THREE from "three";
+import type { Escalier, Mur, Niveau, Ouverture, Piece, PlanVectoriel, Point, TypeEspace } from "@/lib/plan-vectoriel/types";
+import { decouperMur, emprisePlan, prolongements, type Baie } from "@/lib/plan-vectoriel/decoupe";
+import { distance, pointDansPolygone, sous, unitaire } from "@/lib/plan-vectoriel/geometrie";
+import { COULEUR_SOL } from "@/lib/plan-vectoriel/types-espace";
+
+const HAUTEUR_COUPE_M = 1.2;
+const EPAISSEUR_REVETEMENT_M = 0.03;
+const SOUBASSEMENT_M = 0.15;
+const DALLE_TOIT_M = 0.2;
+const ACROTERE_M = 0.5;
+
+export type Mode3D = "maison" | "coupe";
+
+function creerMateriaux() {
+  const std = (color: string, roughness = 0.9, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+    new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  const sols = Object.fromEntries(
+    Object.entries(COULEUR_SOL).map(([type, couleur]) => [type, std(couleur, 0.75)]),
+  ) as Record<TypeEspace, THREE.MeshStandardMaterial>;
+  return {
+    facade: std("#E8DCC4"),
+    interieur: std("#F7F4EE", 0.95),
+    tranche: std("#D8CBB2"),
+    dalle: std("#E4DED3", 0.95),
+    beton: std("#CBC3B5", 0.95),
+    escalier: std("#D9D3C7", 0.8),
+    vitre: std("#9CC9E2", 0.08, { metalness: 0.2, transparent: true, opacity: 0.45 }),
+    cadre: std("#46505A", 0.45, { metalness: 0.4 }),
+    bois: std("#8A5A35", 0.65),
+    metal: std("#9AA4AE", 0.5, { metalness: 0.3 }),
+    terrain: std("#E3D3B3", 1),
+    sols,
+  };
+}
+type Materiaux = ReturnType<typeof creerMateriaux>;
+
+/** Dalle horizontale à partir d'un contour du plan (x, y) : en 3D, x reste x et y devient z. */
+function geometrieDalle(contour: Point[], trous: Point[][], epaisseur: number): THREE.ExtrudeGeometry {
+  const forme = new THREE.Shape(contour.map((p) => new THREE.Vector2(p.x, -p.y)));
+  for (const t of trous) forme.holes.push(new THREE.Path(t.map((p) => new THREE.Vector2(p.x, -p.y))));
+  const g = new THREE.ExtrudeGeometry(forme, { depth: epaisseur, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
+function Dalle({
+  contour,
+  trous = [],
+  bas,
+  epaisseur,
+  materiau,
+}: {
+  contour: Point[];
+  trous?: Point[][];
+  bas: number;
+  epaisseur: number;
+  materiau: THREE.Material;
+}) {
+  const geometrie = useMemo(() => geometrieDalle(contour, trous, epaisseur), [contour, trous, epaisseur]);
+  return <mesh geometry={geometrie} material={materiau} position={[0, bas, 0]} castShadow receiveShadow />;
+}
+
+function trousDans(piece: Piece, escaliers: Escalier[]): Point[][] {
+  return escaliers
+    .filter((e) => e.sens === "monte" && e.tremie && e.emprise.every((p) => pointDansPolygone(p, piece.contour)))
+    .map((e) => e.emprise);
+}
+
+function Menuiserie3D({ baie, mur, hauteurMax, m }: { baie: Baie; mur: Mur; hauteurMax: number; m: Materiaux }) {
+  const o: Ouverture = baie.ouverture;
+  if (o.nature === "passage") return null;
+  const largeur = baie.fin - baie.debut;
+  const centre = (baie.debut + baie.fin) / 2;
+  const bas = o.allegeM;
+  const haut = Math.min(o.allegeM + o.hauteurM, hauteurMax, mur.hauteurM);
+  const h = haut - bas;
+  if (h <= 0.01) return null;
+  const y = bas + h / 2;
+  const cadre = 0.05;
+  const profondeur = Math.min(0.07, mur.epaisseurM);
+
+  const vitrage = (
+    <>
+      <mesh position={[centre, y, 0]} material={m.vitre}>
+        <boxGeometry args={[largeur - 2 * cadre, h, 0.02]} />
+      </mesh>
+      <mesh position={[centre, bas + cadre / 2, 0]} material={m.cadre} castShadow>
+        <boxGeometry args={[largeur, cadre, profondeur]} />
+      </mesh>
+      {haut === o.allegeM + o.hauteurM && (
+        <mesh position={[centre, haut - cadre / 2, 0]} material={m.cadre} castShadow>
+          <boxGeometry args={[largeur, cadre, profondeur]} />
+        </mesh>
+      )}
+      <mesh position={[baie.debut + cadre / 2, y, 0]} material={m.cadre} castShadow>
+        <boxGeometry args={[cadre, h, profondeur]} />
+      </mesh>
+      <mesh position={[baie.fin - cadre / 2, y, 0]} material={m.cadre} castShadow>
+        <boxGeometry args={[cadre, h, profondeur]} />
+      </mesh>
+      <mesh position={[centre, y, 0]} material={m.cadre}>
+        <boxGeometry args={[0.03, h, profondeur * 0.8]} />
+      </mesh>
+    </>
+  );
+
+  if (o.nature === "fenetre" || o.variante === "french" || o.variante === "sliding") return vitrage;
+  const materiau = o.variante === "garage" ? m.metal : m.bois;
+  if (o.variante === "double") {
+    return (
+      <>
+        {[baie.debut + largeur / 4, baie.fin - largeur / 4].map((x, i) => (
+          <mesh key={i} position={[x, y, 0]} material={materiau} castShadow>
+            <boxGeometry args={[largeur / 2 - 0.015, h - 0.01, 0.045]} />
+          </mesh>
+        ))}
+      </>
+    );
+  }
+  return (
+    <mesh position={[centre, y, 0]} material={materiau} castShadow>
+      <boxGeometry args={[largeur - 0.02, h - 0.01, 0.045]} />
+    </mesh>
+  );
+}
+
+function Mur3D({
+  mur,
+  ouvertures,
+  prolongement,
+  hauteurMax,
+  rehausse,
+  m,
+}: {
+  mur: Mur;
+  ouvertures: Ouverture[];
+  prolongement: { a: number; b: number };
+  hauteurMax: number;
+  rehausse: number;
+  m: Materiaux;
+}) {
+  const longueur = distance(mur.a, mur.b);
+  const u = unitaire(sous(mur.b, mur.a));
+  const { pleins, baies } = decouperMur(mur, ouvertures, prolongement, hauteurMax);
+  if (rehausse > 0) {
+    const h = Math.min(mur.hauteurM, hauteurMax);
+    pleins.push({ debut: -prolongement.a, fin: longueur + prolongement.b, bas: h, haut: h + rehausse });
+  }
+  // Faces d'un pavé : +x, -x, +y, -y, +z (côté gauche du mur), -z (côté droit).
+  const materiaux = [
+    m.tranche,
+    m.tranche,
+    m.tranche,
+    m.tranche,
+    mur.coteGauche === "exterieur" ? m.facade : m.interieur,
+    mur.coteDroit === "exterieur" ? m.facade : m.interieur,
+  ];
+  return (
+    <group position={[mur.a.x, 0, mur.a.y]} rotation-y={-Math.atan2(u.y, u.x)}>
+      {pleins.map((t, i) => (
+        <mesh
+          key={i}
+          position={[(t.debut + t.fin) / 2, (t.bas + t.haut) / 2, 0]}
+          material={materiaux}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[t.fin - t.debut, t.haut - t.bas, mur.epaisseurM]} />
+        </mesh>
+      ))}
+      {baies.map((b) => (
+        <Menuiserie3D key={b.ouverture.id} baie={b} mur={mur} hauteurMax={hauteurMax} m={m} />
+      ))}
+    </group>
+  );
+}
+
+function Escalier3D({ escalier, m }: { escalier: Escalier; m: Materiaux }) {
+  const r = escalier.hauteurM / escalier.nbContreMarches;
+  return (
+    <group position={[0, escalier.baseM, 0]}>
+      {escalier.volees.flatMap((v, i) => {
+        const giron = v.longueurM / v.contreMarches;
+        const angle = -Math.atan2(v.direction.y, v.direction.x);
+        return Array.from({ length: v.contreMarches }, (_, k) => {
+          const dessus = (v.premiereContreMarche + k + 1) * r;
+          const c = { x: v.depart.x + v.direction.x * giron * (k + 0.5), y: v.depart.y + v.direction.y * giron * (k + 0.5) };
+          return (
+            <mesh key={`${i}-${k}`} position={[c.x, dessus / 2, c.y]} rotation-y={angle} material={m.escalier} castShadow receiveShadow>
+              <boxGeometry args={[giron, dessus, v.largeurM]} />
+            </mesh>
+          );
+        });
+      })}
+      {escalier.paliers.map((p, i) => (
+        <Dalle key={`p${i}`} contour={p.contour} bas={0} epaisseur={Math.max(0.05, p.aContreMarche * r)} materiau={m.escalier} />
+      ))}
+      {escalier.volees.length === 0 && (
+        <Dalle contour={escalier.emprise} bas={0} epaisseur={escalier.hauteurM} materiau={m.escalier} />
+      )}
+    </group>
+  );
+}
+
+function Niveau3D({
+  niveau,
+  dessous,
+  dessus,
+  coupe,
+  plafonds,
+  m,
+}: {
+  niveau: Niveau;
+  dessous?: Niveau;
+  dessus?: Niveau;
+  coupe: boolean;
+  plafonds: boolean;
+  m: Materiaux;
+}) {
+  const ext = useMemo(() => prolongements(niveau.murs), [niveau]);
+  const hauteurMax = coupe ? HAUTEUR_COUPE_M : Infinity;
+  const hautMurs = niveau.hauteurMursM;
+  const epaisseurPlafond = dessus
+    ? Math.max(0.12, dessus.elevationM - EPAISSEUR_REVETEMENT_M - (niveau.elevationM + hautMurs))
+    : DALLE_TOIT_M;
+  const avecPlafond = plafonds && !coupe;
+  return (
+    <group position={[0, niveau.elevationM, 0]}>
+      {niveau.pieces.map((p) => (
+        <group key={p.id}>
+          {niveau.index === 0 && (
+            <Dalle contour={p.contour} bas={-SOUBASSEMENT_M} epaisseur={SOUBASSEMENT_M - EPAISSEUR_REVETEMENT_M} materiau={m.beton} />
+          )}
+          <Dalle
+            contour={p.contour}
+            trous={dessous ? trousDans(p, dessous.escaliers) : []}
+            bas={-EPAISSEUR_REVETEMENT_M}
+            epaisseur={EPAISSEUR_REVETEMENT_M}
+            materiau={m.sols[p.type]}
+          />
+          {avecPlafond && !p.exterieure && (
+            <Dalle contour={p.contour} trous={trousDans(p, niveau.escaliers)} bas={hautMurs} epaisseur={epaisseurPlafond} materiau={m.dalle} />
+          )}
+        </group>
+      ))}
+      {niveau.murs.map((mur) => {
+        const facade = mur.coteGauche === "exterieur" || mur.coteDroit === "exterieur";
+        const pleineHauteur = mur.hauteurM >= hautMurs - 0.05;
+        const rehausse = avecPlafond && facade && pleineHauteur ? epaisseurPlafond + (dessus ? 0 : ACROTERE_M) : 0;
+        return (
+          <Mur3D
+            key={mur.id}
+            mur={mur}
+            ouvertures={niveau.ouvertures}
+            prolongement={ext.get(mur.id) ?? { a: 0, b: 0 }}
+            hauteurMax={hauteurMax}
+            rehausse={rehausse}
+            m={m}
+          />
+        );
+      })}
+      {niveau.escaliers.map((e) => (
+        <Escalier3D key={e.id} escalier={e} m={m} />
+      ))}
+    </group>
+  );
+}
+
+export function Vue3D({ plan, indexNiveau, mode }: { plan: PlanVectoriel; indexNiveau: number; mode: Mode3D }) {
+  const m = useMemo(() => creerMateriaux(), []);
+  const cadre = useMemo(() => emprisePlan(plan), [plan]);
+  const centre = { x: (cadre.minX + cadre.maxX) / 2, y: (cadre.minY + cadre.maxY) / 2 };
+  const taille = Math.max(cadre.maxX - cadre.minX, cadre.maxY - cadre.minY, 4);
+  const sommet = Math.max(...plan.niveaux.map((n) => n.elevationM + n.hauteurMursM));
+  const visibles = plan.niveaux.filter((n) => mode === "maison" || n.index <= indexNiveau);
+
+  return (
+    <Canvas
+      shadows="percentage"
+      dpr={[1, 2]}
+      camera={{ position: [taille * 1.25, taille * 0.95 + sommet, taille * 1.6], fov: 35, near: 0.1, far: taille * 20 }}
+    >
+      <color attach="background" args={["#EEF1F4"]} />
+      <hemisphereLight args={["#F4F7FF", "#BFA985", 0.55]} />
+      <directionalLight
+        castShadow
+        position={[taille * 0.55, taille * 1.1, taille * 0.35]}
+        intensity={3}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.03}
+      >
+        <orthographicCamera attach="shadow-camera" args={[-taille, taille, taille, -taille, 0.1, taille * 4]} />
+      </directionalLight>
+      <Environment resolution={128} frames={1}>
+        <Lightformer form="rect" intensity={1.4} position={[0, 10, 0]} rotation-x={Math.PI / 2} scale={[30, 30, 1]} />
+        <Lightformer form="rect" intensity={0.6} position={[-15, 4, 10]} rotation-y={Math.PI / 4} scale={[20, 6, 1]} />
+        <Lightformer form="rect" intensity={0.4} color="#FFE6C2" position={[15, 3, -10]} rotation-y={-Math.PI * 0.75} scale={[20, 6, 1]} />
+      </Environment>
+
+      <group position={[-centre.x, 0, -centre.y]}>
+        {visibles.map((n) => (
+          <Niveau3D
+            key={n.id}
+            niveau={n}
+            dessous={plan.niveaux[n.index - 1]}
+            dessus={plan.niveaux[n.index + 1]}
+            coupe={mode === "coupe" && n.index === indexNiveau}
+            plafonds={mode === "maison" || n.index < indexNiveau}
+            m={m}
+          />
+        ))}
+      </group>
+      <mesh rotation-x={-Math.PI / 2} position={[0, -SOUBASSEMENT_M, 0]} material={m.terrain} receiveShadow>
+        <planeGeometry args={[taille * 8, taille * 8]} />
+      </mesh>
+      <OrbitControls makeDefault target={[0, mode === "coupe" ? 1 : sommet / 2, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={taille * 6} />
+    </Canvas>
+  );
+}
