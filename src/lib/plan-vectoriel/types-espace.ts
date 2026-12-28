@@ -3,10 +3,10 @@ import type { TypeEspace } from "./types";
 /** Mots-clés cherchés dans le nom de la pièce (minuscules, sans accents). Le premier qui correspond gagne. */
 const REGLES_NOM: [TypeEspace, RegExp][] = [
   ["sdb", /\b(sdb|s d b|sde|salles? (de )?bains?|salles? d ?eau|douches?|bains?|bathroom|shower)\b/],
-  ["wc", /\b(wc|w c|toilettes?|toilet|lavabos?)\b/],
+  ["wc", /\b(wc|w c|toilettes?|toilet|toill?|lavabos?)\b/],
   ["cuisine", /\b(cuisines?|kitchenette|kitchen)\b/],
   ["salle_a_manger", /\b(salles? a manger|sam|dining( room)?)\b/],
-  ["salon", /\b(salons?|sejours?|living( room)?|lounge)\b/],
+  ["salon", /\b(salons?|sejours?|espace familial|living( room)?|lounge)\b/],
   ["chambre", /\b(chambres?|ch \d+|ch\d+|ch|suites?|bedroom|master)\b/],
   ["bureau", /\b(bureaux?|office|study)\b/],
   ["garage", /\b(garages?|parking|carport)\b/],
