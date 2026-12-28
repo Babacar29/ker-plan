@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { decouperMur, emprise, prolongements, rectangleTroncon } from "@/lib/plan-vectoriel/decoupe";
 import type { PlanVectoriel, Point } from "@/lib/plan-vectoriel/types";
 
@@ -14,19 +15,24 @@ export function echelleCommune(plans: PlanVectoriel[]): number {
   return Math.max(8, ...cotes) * 1.3;
 }
 
-/** Le rez-de-chaussée au trait. Cadre 4:3, sans interaction. `cote` écrit la largeur : à retirer des petites vignettes, illisible. */
+/** Un niveau au trait, le rez-de-chaussée par défaut. Cadre 4:3, sans interaction. `cote` écrit la largeur : à retirer des petites vignettes, illisible. */
 export function VignettePlan({
   plan,
+  indexNiveau = 0,
   echelle,
   cote = true,
   anime = false,
+  children,
 }: {
   plan: PlanVectoriel;
+  indexNiveau?: number;
   echelle?: number;
   cote?: boolean;
   anime?: boolean;
+  /** Dessiné par-dessus, dans le repère du plan (mètres). */
+  children?: ReactNode;
 }) {
-  const niveau = plan.niveaux[0];
+  const niveau = plan.niveaux[indexNiveau];
   if (!niveau?.murs.length) return null;
   const h = echelle ?? echelleCommune([plan]);
   const l = (h * 4) / 3;
@@ -90,6 +96,7 @@ export function VignettePlan({
           {largeur}
         </text>
       </g>}
+      {children}
     </svg>
   );
 }

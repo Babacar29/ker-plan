@@ -17,7 +17,7 @@ const ACROTERE_M = 0.5;
 
 export type Mode3D = "maison" | "coupe";
 
-function creerMateriaux() {
+export function creerMateriaux() {
   const std = (color: string, roughness = 0.9, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   const sols = Object.fromEntries(
@@ -33,6 +33,7 @@ function creerMateriaux() {
     vitre: std("#9CC9E2", 0.08, { metalness: 0.2, transparent: true, opacity: 0.45 }),
     cadre: std("#46505A", 0.45, { metalness: 0.4 }),
     bois: std("#8A5A35", 0.65),
+    plinthe: std("#B9AD9A", 0.7),
     metal: std("#9AA4AE", 0.5, { metalness: 0.3 }),
     terrain: std("#E3D3B3", 1),
     sols,
@@ -72,7 +73,18 @@ function trousDans(piece: Piece, escaliers: Escalier[]): Point[][] {
     .map((e) => e.emprise);
 }
 
-function Menuiserie3D({ baie, mur, hauteurMax, m }: { baie: Baie; mur: Mur; hauteurMax: number; m: Materiaux }) {
+/** Battant ouvert à 85° sur sa charnière. Repère du mur : x de a vers b, z du côté gauche. */
+function BattantOuvert({ x, sens, cote, largeur, y, h, materiau }: { x: number; sens: 1 | -1; cote: 1 | -1; largeur: number; y: number; h: number; materiau: THREE.Material }) {
+  return (
+    <group position={[x, y, 0]} rotation-y={-sens * cote * (Math.PI / 180) * 85}>
+      <mesh position={[(sens * largeur) / 2, 0, 0]} material={materiau} castShadow>
+        <boxGeometry args={[largeur - 0.02, h - 0.01, 0.045]} />
+      </mesh>
+    </group>
+  );
+}
+
+function Menuiserie3D({ baie, mur, hauteurMax, portesOuvertes, m }: { baie: Baie; mur: Mur; hauteurMax: number; portesOuvertes: boolean; m: Materiaux }) {
   const o: Ouverture = baie.ouverture;
   if (o.nature === "passage") return null;
   const largeur = baie.fin - baie.debut;
@@ -85,11 +97,15 @@ function Menuiserie3D({ baie, mur, hauteurMax, m }: { baie: Baie; mur: Mur; haut
   const cadre = 0.05;
   const profondeur = Math.min(0.07, mur.epaisseurM);
 
+  // Une baie vitrée ouverte ne garde que son cadre : on passe au travers.
+  const baieOuverte = portesOuvertes && o.nature === "porte";
   const vitrage = (
     <>
-      <mesh position={[centre, y, 0]} material={m.vitre}>
-        <boxGeometry args={[largeur - 2 * cadre, h, 0.02]} />
-      </mesh>
+      {!baieOuverte && (
+        <mesh position={[centre, y, 0]} material={m.vitre}>
+          <boxGeometry args={[largeur - 2 * cadre, h, 0.02]} />
+        </mesh>
+      )}
       <mesh position={[centre, bas + cadre / 2, 0]} material={m.cadre} castShadow>
         <boxGeometry args={[largeur, cadre, profondeur]} />
       </mesh>
@@ -104,14 +120,33 @@ function Menuiserie3D({ baie, mur, hauteurMax, m }: { baie: Baie; mur: Mur; haut
       <mesh position={[baie.fin - cadre / 2, y, 0]} material={m.cadre} castShadow>
         <boxGeometry args={[cadre, h, profondeur]} />
       </mesh>
-      <mesh position={[centre, y, 0]} material={m.cadre}>
-        <boxGeometry args={[0.03, h, profondeur * 0.8]} />
-      </mesh>
+      {!baieOuverte && (
+        <mesh position={[centre, y, 0]} material={m.cadre}>
+          <boxGeometry args={[0.03, h, profondeur * 0.8]} />
+        </mesh>
+      )}
     </>
   );
 
   if (o.nature === "fenetre" || o.variante === "french" || o.variante === "sliding") return vitrage;
   const materiau = o.variante === "garage" ? m.metal : m.bois;
+  if (portesOuvertes) {
+    if (o.variante === "garage") return null;
+    const commun = { y, h, materiau, cote: o.battantCote === "droite" ? (-1 as const) : (1 as const) };
+    if (o.variante === "double") {
+      return (
+        <>
+          <BattantOuvert x={baie.debut} sens={1} largeur={largeur / 2} {...commun} />
+          <BattantOuvert x={baie.fin} sens={-1} largeur={largeur / 2} {...commun} />
+        </>
+      );
+    }
+    return o.charniere === "b" ? (
+      <BattantOuvert x={baie.fin} sens={-1} largeur={largeur} {...commun} />
+    ) : (
+      <BattantOuvert x={baie.debut} sens={1} largeur={largeur} {...commun} />
+    );
+  }
   if (o.variante === "double") {
     return (
       <>
@@ -136,6 +171,8 @@ function Mur3D({
   prolongement,
   hauteurMax,
   rehausse,
+  portesOuvertes,
+  plinthe,
   m,
 }: {
   mur: Mur;
@@ -143,6 +180,8 @@ function Mur3D({
   prolongement: { a: number; b: number };
   hauteurMax: number;
   rehausse: number;
+  portesOuvertes: boolean;
+  plinthe: boolean;
   m: Materiaux;
 }) {
   const longueur = distance(mur.a, mur.b);
@@ -174,8 +213,16 @@ function Mur3D({
           <boxGeometry args={[t.fin - t.debut, t.haut - t.bas, mur.epaisseurM]} />
         </mesh>
       ))}
+      {plinthe &&
+        pleins
+          .filter((t) => t.bas === 0)
+          .map((t, i) => (
+            <mesh key={`p${i}`} position={[(t.debut + t.fin) / 2, 0.04, 0]} material={m.plinthe}>
+              <boxGeometry args={[t.fin - t.debut, 0.08, mur.epaisseurM + 0.024]} />
+            </mesh>
+          ))}
       {baies.map((b) => (
-        <Menuiserie3D key={b.ouverture.id} baie={b} mur={mur} hauteurMax={hauteurMax} m={m} />
+        <Menuiserie3D key={b.ouverture.id} baie={b} mur={mur} hauteurMax={hauteurMax} portesOuvertes={portesOuvertes} m={m} />
       ))}
     </group>
   );
@@ -208,12 +255,13 @@ function Escalier3D({ escalier, m }: { escalier: Escalier; m: Materiaux }) {
   );
 }
 
-function Niveau3D({
+export function Niveau3D({
   niveau,
   dessous,
   dessus,
   coupe,
   plafonds,
+  visite = false,
   m,
 }: {
   niveau: Niveau;
@@ -221,6 +269,8 @@ function Niveau3D({
   dessus?: Niveau;
   coupe: boolean;
   plafonds: boolean;
+  /** Vu de l'intérieur, à pied : portes ouvertes et plinthes. */
+  visite?: boolean;
   m: Materiaux;
 }) {
   const ext = useMemo(() => prolongements(niveau), [niveau]);
@@ -261,6 +311,8 @@ function Niveau3D({
             prolongement={ext.get(mur.id) ?? { a: 0, b: 0 }}
             hauteurMax={hauteurMax}
             rehausse={rehausse}
+            portesOuvertes={visite}
+            plinthe={visite && mur.hauteurM > 1.5}
             m={m}
           />
         );

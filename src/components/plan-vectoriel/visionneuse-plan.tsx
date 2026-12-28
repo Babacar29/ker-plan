@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Maximize2 } from "lucide-react";
+import { Footprints, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { emprisePlan } from "@/lib/plan-vectoriel/decoupe";
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { Vue2D } from "./vue-2d";
+import { VisiteGuidee } from "./visite-guidee";
 import { Vue3D } from "./vue-3d";
 
 export type Vue = "2d" | "coupe" | "maison";
@@ -52,6 +53,7 @@ export function VisionneusePlan({
   const [vue, setVue] = useState<Vue>(vueInitiale);
   const [indexNiveau, setIndexNiveau] = useState(0);
   const [afficherFond, setAfficherFond] = useState(fondInitial);
+  const [enVisite, setEnVisite] = useState(false);
   const cadre = useMemo(() => emprisePlan(plan), [plan]);
   const niveau = plan.niveaux[indexNiveau];
 
@@ -74,13 +76,20 @@ export function VisionneusePlan({
           </Button>
         )}
       </div>
-      <div className={remplir ? "min-h-0 flex-1" : "h-[380px] sm:h-[600px] sm:max-h-[80dvh]"}>
+      <div className={`relative ${remplir ? "min-h-0 flex-1" : "h-[380px] sm:h-[600px] sm:max-h-[80dvh]"}`}>
+        {!enVisite && (
+          <Button type="button" className="absolute bottom-3 left-3 z-10" onClick={() => setEnVisite(true)}>
+            <Footprints /> Visite guidée
+          </Button>
+        )}
         {vue === "2d" ? (
           <Vue2D niveau={niveau} niveauDessous={plan.niveaux[indexNiveau - 1]} cadre={cadre} afficherFond={afficherFond} opaciteFond={0.6} />
-        ) : (
+        ) : enVisite ? null : (
           <Vue3D key={vue} plan={plan} indexNiveau={indexNiveau} mode={vue} />
         )}
       </div>
+      {/* La vue 3D de la page s'arrête pendant la visite : un seul rendu 3D à la fois. */}
+      {enVisite && <VisiteGuidee plan={plan} onFermer={() => setEnVisite(false)} />}
     </div>
   );
 }
