@@ -42,7 +42,7 @@ export function calculerCout(projet: Pick<Projet, "typeToiture" | "modeBriques">
   const surfaceDallesM2 = surfaceConstruiteM2 + (projet.typeToiture === "dalle_beton" ? surfaceToitureM2 : 0);
   const volumeBetonM3 = surfaceDallesM2 * epaisseurDalleM;
 
-  const briquesParM2Mur = ratio("briques_par_m2_mur") ?? 60;
+  const briquesParM2Mur = ratio("briques_par_m2_mur") ?? 12.5;
   const nbBriques = surfaceMursM2 * briquesParM2Mur;
 
   const sacsCimentBase = volumeBetonM3 * (ratio("sacs_ciment_par_m3_beton") ?? 7);

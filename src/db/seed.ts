@@ -45,7 +45,7 @@ async function seed() {
   ]).onConflictDoNothing();
 
   await db.insert(ratiosConstruction).values([
-    { cle: "briques_par_m2_mur", libelle: "Briques par m² de mur", valeur: "60", unite: "unité/m²" },
+    { cle: "briques_par_m2_mur", libelle: "Briques par m² de mur", valeur: "12.5", unite: "unité/m²" },
     { cle: "sacs_ciment_par_m3_beton", libelle: "Sacs ciment par m³ béton", valeur: "7", unite: "sac/m³" },
     { cle: "epaisseur_dalle_m", libelle: "Épaisseur dalle béton", valeur: "0.12", unite: "m" },
     { cle: "litres_peinture_par_m2_mur", libelle: "Litres de peinture par m² de mur", valeur: "0.3", unite: "litre/m²" },
