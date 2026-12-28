@@ -33,6 +33,9 @@ async function seed() {
     { cle: "carrelage_m2_moyen", libelle: "Carrelage (standing moyen)", prixUnitaireFcfa: "6000", unite: "m²" },
     { cle: "peinture_litre", libelle: "Peinture", prixUnitaireFcfa: "3500", unite: "litre" },
     { cle: "brique_fabriquee_sur_site", libelle: "Brique fabriquée sur site (matériaux seuls)", prixUnitaireFcfa: "150", unite: "unité" },
+    { cle: "porte_interieure", libelle: "Porte intérieure (bois, avec cadre)", prixUnitaireFcfa: "75000", unite: "unité" },
+    { cle: "porte_exterieure", libelle: "Porte extérieure (bois rouge)", prixUnitaireFcfa: "143000", unite: "unité" },
+    { cle: "fenetre_alu_m2", libelle: "Fenêtre et baie aluminium", prixUnitaireFcfa: "70000", unite: "m²" },
   ]).onConflictDoNothing();
 
   await db.insert(mainOeuvre).values([
@@ -51,6 +54,12 @@ async function seed() {
     { cle: "litres_peinture_par_m2_mur", libelle: "Litres de peinture par m² de mur", valeur: "0.3", unite: "litre/m²" },
     { cle: "surface_par_feuille_tole_m2", libelle: "Surface couverte par feuille de tôle", valeur: "3", unite: "m²/feuille" },
     { cle: "majoration_sacs_ciment_joints_murs", libelle: "Majoration sacs ciment pour joints de murs", valeur: "0.2", unite: "ratio" },
+    { cle: "beton_semelle_m3_par_ml", libelle: "Béton de semelle par mètre de mur", valeur: "0.1", unite: "m³/ml" },
+    { cle: "hauteur_soubassement_m", libelle: "Hauteur du soubassement", valeur: "0.6", unite: "m" },
+    { cle: "beton_ossature_m3_par_m2", libelle: "Béton de poteaux, poutres et chaînages par m² bâti", valeur: "0.05", unite: "m³/m²" },
+    { cle: "fer_dalle_kg_par_m3", libelle: "Fer par m³ de dalle", valeur: "80", unite: "kg/m³" },
+    { cle: "fer_semelle_kg_par_m3", libelle: "Fer par m³ de semelle", valeur: "45", unite: "kg/m³" },
+    { cle: "fer_ossature_kg_par_m3", libelle: "Fer par m³ de poteaux et poutres", valeur: "120", unite: "kg/m³" },
   ]).onConflictDoNothing();
 
   console.log("Seed terminé.");

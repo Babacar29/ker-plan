@@ -110,7 +110,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
                 <Link href="/parametres" className="font-medium text-primary underline-offset-2 hover:underline">
                   Paramètres
                 </Link>
-                .
+                . Non compris : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires.
               </p>
             </CardContent>
           </Card>
@@ -184,7 +184,7 @@ function PosteListe({
             <div key={l.cle}>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">
-                  {l.libelle} <span className="text-xs">· {l.quantite.toFixed(1)} {l.unite}</span>
+                  {l.libelle} <span className="text-xs">· {l.quantite.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} {l.unite}</span>
                 </span>
                 <span className="font-medium text-foreground">{formaterFcfa(l.totalFcfa)}</span>
               </div>

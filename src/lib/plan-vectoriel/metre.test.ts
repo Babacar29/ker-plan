@@ -48,6 +48,17 @@ describe("calculerMetre", () => {
     expect(m.surfaceToitureM2).toBeCloseTo(30, 2);
   });
 
+  it("distingue portes intérieures et extérieures à l'endroit de la porte", () => {
+    expect(calculerMetre(maison("Salon"))).toMatchObject({ portesInterieures: 1, portesExterieures: 0, surfaceVitreeM2: 1 });
+    expect(calculerMetre(maison("Patio"))).toMatchObject({ portesInterieures: 0, portesExterieures: 1 });
+  });
+
+  it("ne fonde que le niveau le plus bas", () => {
+    const m = calculerMetre(maison("Salon", 2));
+    expect(m.longueurFondationsM).toBeCloseTo(35, 2);
+    expect(m.surfaceDallageM2).toBeCloseTo(50, 2);
+  });
+
   it("ne compte qu'une toiture pour deux niveaux superposés", () => {
     const m = calculerMetre(maison("Salon", 2));
     expect(m.surfaceConstruiteM2).toBeCloseTo(100, 2);
