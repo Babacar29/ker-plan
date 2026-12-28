@@ -10,6 +10,7 @@ export type PlanCatalogue = {
   nom: string;
   imageUrl: string | null;
   resume: ResumePlan;
+  plan: PlanVectoriel;
 };
 
 export async function creerPlanReference(donnees: {
@@ -67,7 +68,7 @@ export async function listerCatalogue(): Promise<PlanCatalogue[]> {
     .orderBy(desc(plansReference.createdAt));
   return lignes.flatMap((l) =>
     l.planVectoriel
-      ? [{ id: l.id, nom: l.nom ?? l.source ?? `Plan ${l.id}`, imageUrl: l.imageUrl, resume: resumerPlan(l.planVectoriel) }]
+      ? [{ id: l.id, nom: l.nom ?? l.source ?? `Plan ${l.id}`, imageUrl: l.imageUrl, resume: resumerPlan(l.planVectoriel), plan: l.planVectoriel }]
       : [],
   );
 }

@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { obtenirPlanReference } from "@/lib/banque-plans";
 import { validerPlanReferenceAction } from "@/app/banque-plans/actions";
-import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
+import { PlanAgrandissable } from "@/components/plan-vectoriel/plan-agrandissable";
 import { Button } from "@/components/ui/button";
 import { resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { LIBELLE_TYPE } from "@/lib/plan-vectoriel/types-espace";
@@ -69,7 +69,7 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
             </div>
           )}
           <div className="mb-6 overflow-hidden rounded-xl border border-border bg-white">
-            <VisionneusePlan plan={plan} vueInitiale="2d" />
+            <PlanAgrandissable plan={plan} vueInitiale="2d" titre={ligne.nom ?? plan.nom} />
           </div>
           {plan.niveaux.map((n) => (
             <table key={n.id} className="mb-6 w-full text-sm">

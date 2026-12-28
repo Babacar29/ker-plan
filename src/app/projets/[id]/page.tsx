@@ -5,7 +5,7 @@ import { obtenirProjet } from "@/lib/projets";
 import { chargerCatalogues } from "@/lib/params";
 import { calculerCout, type LigneCout } from "@/lib/cost-engine";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
-import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
+import { PlanAgrandissable } from "@/components/plan-vectoriel/plan-agrandissable";
 import { ProjetActions } from "@/components/projet-actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -27,7 +27,13 @@ const LIBELLES_STANDING: Record<string, string> = {
   haut: "Haut standing",
 };
 
-export default async function ProjetPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProjetPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [cle: string]: string | string[] | undefined }>;
+}) {
   const session = await getSession();
   if (!session) redirect("/login");
 
@@ -40,6 +46,38 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
 
   const estimation = calculerCout(projet, await chargerCatalogues(), calculerMetre(plan));
   const surfaceHabitable = resumerPlan(plan).surfaceHabitableM2;
+  // Posé par la création et la modification du projet : le devis tout juste calculé s'ouvre en grand.
+  const pleinEcran = (await searchParams)["plein-ecran"] === "1";
+  const devis = (
+    <div className="space-y-6">
+      <PosteListe
+        titre="Matériaux"
+        lignes={estimation.postesMateriaux}
+        sousTotal={estimation.totalMateriauxFcfa}
+        totalFcfa={estimation.totalFcfa}
+        accentClassName="bg-primary"
+      />
+      <PosteListe
+        titre="Main d'œuvre"
+        lignes={estimation.postesMainOeuvre}
+        sousTotal={estimation.totalMainOeuvreFcfa}
+        totalFcfa={estimation.totalFcfa}
+        accentClassName="bg-primary/60"
+      />
+      <Separator />
+      <div className="flex items-center justify-between rounded-lg bg-primary/5 px-4 py-3 text-lg font-bold text-foreground">
+        <span>Total estimé</span>
+        <span className="text-primary">{formaterFcfa(estimation.totalFcfa)}</span>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Surfaces mesurées sur le plan. Prix et ratios de matériaux ajustables dans{" "}
+        <Link href="/parametres" className="font-medium text-primary underline-offset-2 hover:underline">
+          Paramètres
+        </Link>
+        . Non compris : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires.
+      </p>
+    </div>
+  );
 
   return (
     <div className="min-h-dvh bg-[#f5f5f7]">
@@ -78,41 +116,20 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <Card className="overflow-hidden p-0">
-            <VisionneusePlan plan={plan} />
+            <PlanAgrandissable
+              plan={plan}
+              titre={projet.nom}
+              detail={`${plan.nom} · ${formaterFcfa(estimation.totalFcfa)}`}
+              volet={devis}
+              ouvertAuDepart={pleinEcran}
+            />
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle className="text-[17px] font-semibold">Estimation du coût</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <PosteListe
-                titre="Matériaux"
-                lignes={estimation.postesMateriaux}
-                sousTotal={estimation.totalMateriauxFcfa}
-                totalFcfa={estimation.totalFcfa}
-                accentClassName="bg-primary"
-              />
-              <PosteListe
-                titre="Main d'œuvre"
-                lignes={estimation.postesMainOeuvre}
-                sousTotal={estimation.totalMainOeuvreFcfa}
-                totalFcfa={estimation.totalFcfa}
-                accentClassName="bg-primary/60"
-              />
-              <Separator />
-              <div className="flex items-center justify-between rounded-lg bg-primary/5 px-4 py-3 text-lg font-bold text-foreground">
-                <span>Total estimé</span>
-                <span className="text-primary">{formaterFcfa(estimation.totalFcfa)}</span>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Surfaces mesurées sur le plan. Prix et ratios de matériaux ajustables dans{" "}
-                <Link href="/parametres" className="font-medium text-primary underline-offset-2 hover:underline">
-                  Paramètres
-                </Link>
-                . Non compris : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires.
-              </p>
-            </CardContent>
+            <CardContent>{devis}</CardContent>
           </Card>
         </div>
       </div>
@@ -182,11 +199,11 @@ function PosteListe({
           const part = sousTotal > 0 ? (l.totalFcfa / sousTotal) * 100 : 0;
           return (
             <div key={l.cle}>
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-muted-foreground">
                   {l.libelle} <span className="text-xs">· {l.quantite.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} {l.unite}</span>
                 </span>
-                <span className="font-medium text-foreground">{formaterFcfa(l.totalFcfa)}</span>
+                <span className="whitespace-nowrap font-medium text-foreground">{formaterFcfa(l.totalFcfa)}</span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
                 <div className={`h-full rounded-full ${accentClassName}`} style={{ width: `${Math.min(100, part)}%` }} />

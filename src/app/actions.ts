@@ -52,7 +52,7 @@ export async function creerProjetAction(input: CreationProjet): Promise<{ erreur
   if ("erreur" in r) return r;
   const projet = r.resultat;
   revalidatePath("/");
-  redirect(`/projets/${projet.id}`);
+  redirect(`/projets/${projet.id}?plein-ecran=1`);
 }
 
 export async function dupliquerProjetAction(id: number) {
@@ -83,7 +83,7 @@ export async function modifierProjetAction(id: number, input: CreationProjet): P
   if ("erreur" in r) return r;
   revalidatePath("/");
   revalidatePath(`/projets/${id}`);
-  redirect(`/projets/${id}`);
+  redirect(`/projets/${id}?plein-ecran=1`);
 }
 
 export async function mettreAJourPrixMateriauAction(id: number, prixUnitaireFcfa: number) {

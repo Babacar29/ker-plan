@@ -2,7 +2,10 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { creerProjetAction, modifierProjetAction } from "@/app/actions";
+import { PleinEcran } from "@/components/plein-ecran";
+import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +21,7 @@ import type { NouveauProjet, Projet } from "@/db/schema";
 import type { CreationProjet } from "@/lib/projets";
 import type { PlanCatalogue } from "@/lib/banque-plans";
 import { estPlanVectoriel } from "@/lib/plan-vectoriel/metre";
+import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 
 type Etat = {
   nom: string;
@@ -55,6 +59,9 @@ function etatDepuisProjet(projet: Projet): Etat {
   };
 }
 
+/** Un plan proposé. `id` null : la copie gardée par le projet, retirée du catalogue. */
+type Choix = { id: number | null; titre: string; detail: string; imageUrl: string | null; plan: PlanVectoriel };
+
 const m2 = (v: number) => `${Math.round(v)} m²`;
 
 export function NouveauProjetForm({
@@ -68,6 +75,7 @@ export function NouveauProjetForm({
     projetExistant ? etatDepuisProjet(projetExistant) : ETAT_INITIAL
   );
   const [erreur, setErreur] = useState<string | null>(null);
+  const [indexApercu, setIndexApercu] = useState<number | null>(null);
   const [enCours, demarrerTransition] = useTransition();
 
   function majChamp<K extends keyof Etat>(champ: K, valeur: Etat[K]) {
@@ -80,13 +88,31 @@ export function NouveauProjetForm({
     (p) => p.resume.nbChambres >= nbChambresMin || p.id === etat.planReferenceId
   );
   // Plan du projet retiré du catalogue depuis : le projet en a gardé une copie.
-  const peutGarderSonPlan = projetExistant?.planReferenceId === null && estPlanVectoriel(projetExistant.planGenere);
+  const planGarde =
+    projetExistant?.planReferenceId === null && estPlanVectoriel(projetExistant.planGenere) ? projetExistant.planGenere : null;
+  const choix: Choix[] = [
+    ...(planGarde ? [{ id: null, titre: "Plan actuel", detail: "Retiré du catalogue", imageUrl: null, plan: planGarde }] : []),
+    ...plansCompatibles.map((p) => ({
+      id: p.id,
+      titre: p.nom,
+      detail: `${m2(p.resume.empriseM2)} au sol · ${p.resume.nbChambres} ch. · R+${p.resume.nbNiveaux - 1}`,
+      imageUrl: p.imageUrl,
+      plan: p.plan,
+    })),
+  ];
+  const apercu = indexApercu === null ? undefined : choix[indexApercu];
+
+  function choisirApercu() {
+    if (!apercu) return;
+    majChamp("planReferenceId", apercu.id);
+    setIndexApercu(null);
+  }
 
   function soumettre() {
     const surfaceTerrainM2 = Number(etat.surfaceTerrainM2);
     if (!etat.nom.trim()) return setErreur("Donne un nom à ton projet.");
     if (!(surfaceTerrainM2 > 0)) return setErreur("Surface du terrain invalide.");
-    if (etat.planReferenceId === null && !peutGarderSonPlan) return setErreur("Choisis un plan du catalogue.");
+    if (etat.planReferenceId === null && !planGarde) return setErreur("Choisis un plan du catalogue.");
 
     setErreur(null);
     const input: CreationProjet = {
@@ -149,20 +175,42 @@ export function NouveauProjetForm({
         <div className="space-y-2">
           <Label>Plan de la maison</Label>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {peutGarderSonPlan && (
-              <CartePlan choisi={etat.planReferenceId === null} onClick={() => majChamp("planReferenceId", null)} imageUrl={null} titre="Plan actuel" detail="Retiré du catalogue" />
-            )}
-            {plansCompatibles.map((p) => (
+            {choix.map((c, i) => (
               <CartePlan
-                key={p.id}
-                choisi={etat.planReferenceId === p.id}
-                onClick={() => majChamp("planReferenceId", p.id)}
-                imageUrl={p.imageUrl}
-                titre={p.nom}
-                detail={`${m2(p.resume.empriseM2)} au sol · ${p.resume.nbChambres} ch. · R+${p.resume.nbNiveaux - 1}`}
+                key={c.id ?? "actuel"}
+                choisi={etat.planReferenceId === c.id}
+                onClick={() => setIndexApercu(i)}
+                imageUrl={c.imageUrl}
+                titre={c.titre}
+                detail={c.detail}
               />
             ))}
           </div>
+          {apercu && indexApercu !== null && (
+            <PleinEcran
+              ouvert
+              onFermer={() => setIndexApercu(null)}
+              titre={apercu.titre}
+              detail={apercu.detail}
+              actions={
+                <>
+                  {choix.length > 1 && (
+                    <>
+                      <Button variant="outline" size="sm" disabled={indexApercu === 0} onClick={() => setIndexApercu(indexApercu - 1)}>
+                        <ChevronLeft className="size-4" /> Précédent
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={indexApercu === choix.length - 1} onClick={() => setIndexApercu(indexApercu + 1)}>
+                        Suivant <ChevronRight className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                  <Button size="sm" onClick={choisirApercu}>Choisir ce plan</Button>
+                </>
+              }
+            >
+              <VisionneusePlan key={apercu.id ?? "actuel"} plan={apercu.plan} vueInitiale="2d" remplir />
+            </PleinEcran>
+          )}
           {plansCompatibles.length === 0 && (
             <p className="text-sm text-muted-foreground">
               {plansDisponibles.length === 0 ? (
