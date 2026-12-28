@@ -145,6 +145,9 @@
 body:has([data-menu]) {
   --bas: calc(4.75rem + env(safe-area-inset-bottom));
 }
+body:has([data-sous-menu]) {
+  --bas: calc(8rem + env(safe-area-inset-bottom));
+}
 @media (width >= 48rem) {
   body:has([data-menu]) {
     --cote: 7.75rem;
