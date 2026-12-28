@@ -1,7 +1,8 @@
 import { db } from "@/db";
-import { projets, type Projet, type NouveauProjet } from "@/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { formules, projets, users, type Projet, type NouveauProjet } from "@/db/schema";
+import { eq, desc, and, count } from "drizzle-orm";
 import { obtenirPlanReference } from "./banque-plans";
+import { formuleEffective } from "./formules";
 import { estPlanVectoriel, resumerPlan } from "./plan-vectoriel/metre";
 import type { PlanVectoriel } from "./plan-vectoriel/types";
 
@@ -79,8 +80,33 @@ export async function obtenirProjet(id: number, userId: number): Promise<Projet 
   return projet;
 }
 
+/** Formule en cours d'un client et place qu'il lui reste. Un admin n'a pas de limite. */
+export async function droitsProjets(userId: number) {
+  const [[client], toutes, [utilises]] = await Promise.all([
+    db.select({ role: users.role, formuleId: users.formuleId, formuleFinLe: users.formuleFinLe }).from(users).where(eq(users.id, userId)),
+    db.select().from(formules),
+    db.select({ n: count() }).from(projets).where(eq(projets.userId, userId)),
+  ]);
+  const formule = client ? formuleEffective(client, toutes) : null;
+  const max = client?.role === "admin" ? null : (formule?.maxProjets ?? null);
+  return {
+    formule,
+    finLe: formule && formule.id === client?.formuleId ? client.formuleFinLe : null,
+    max,
+    utilises: utilises.n,
+    peutCreer: max === null || utilises.n < max,
+  };
+}
+
+async function exigerPlace(userId: number): Promise<void> {
+  const d = await droitsProjets(userId);
+  if (d.peutCreer) return;
+  throw new ErreurProjet(`Ta formule ${d.formule?.nom ?? ""} permet ${d.max} projet${d.max! > 1 ? "s" : ""}, et tu en as ${d.utilises}. Supprime un projet ou change de formule pour en créer un autre.`);
+}
+
 /** Crée un projet à partir d'un plan du catalogue. */
 export async function creerProjet(input: CreationProjet, userId: number): Promise<Projet> {
+  await exigerPlace(userId);
   const [projet] = await db
     .insert(projets)
     .values({ userId, ...(await champsDuPlan(input)) })
@@ -91,6 +117,7 @@ export async function creerProjet(input: CreationProjet, userId: number): Promis
 export async function dupliquerProjet(id: number, userId: number): Promise<Projet | undefined> {
   const original = await obtenirProjet(id, userId);
   if (!original) return undefined;
+  await exigerPlace(userId);
 
   const [copie] = await db
     .insert(projets)

@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { modeBriquesEnum, standingEnum, typeStructureEnum, typeToitureEnum, users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { modeBriquesEnum, sessions, standingEnum, typeStructureEnum, typeToitureEnum, users } from "@/db/schema";
+import { and, eq, ne } from "drizzle-orm";
+import { exigerSession } from "@/lib/acces";
 import { cookies } from "next/headers";
 import { creerProjet, supprimerProjet, modifierProjet, dupliquerProjet, ErreurProjet, type CreationProjet } from "@/lib/projets";
-import { mettreAJourPrixMateriau, mettreAJourForfaitMainOeuvre, mettreAJourRatio } from "@/lib/params";
 import {
   hashMotDePasse,
   verifierMotDePasse,
@@ -59,7 +59,13 @@ export async function dupliquerProjetAction(id: number) {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const copie = await dupliquerProjet(id, session.user.id);
+  let copie;
+  try {
+    copie = await dupliquerProjet(id, session.user.id);
+  } catch (e) {
+    if (e instanceof ErreurProjet) return { erreur: e.message };
+    throw e;
+  }
   if (!copie) redirect("/");
 
   revalidatePath("/");
@@ -84,33 +90,6 @@ export async function modifierProjetAction(id: number, input: CreationProjet): P
   revalidatePath("/");
   revalidatePath(`/projets/${id}`);
   redirect(`/projets/${id}?plein-ecran=1`);
-}
-
-export async function mettreAJourPrixMateriauAction(id: number, prixUnitaireFcfa: number) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  await mettreAJourPrixMateriau(id, prixUnitaireFcfa);
-  revalidatePath("/parametres");
-  revalidatePath("/projets", "layout");
-}
-
-export async function mettreAJourForfaitMainOeuvreAction(id: number, forfaitFcfaM2: number) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  await mettreAJourForfaitMainOeuvre(id, forfaitFcfaM2);
-  revalidatePath("/parametres");
-  revalidatePath("/projets", "layout");
-}
-
-export async function mettreAJourRatioAction(id: number, valeur: number) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  await mettreAJourRatio(id, valeur);
-  revalidatePath("/parametres");
-  revalidatePath("/projets", "layout");
 }
 
 const SchemaSignup = z
@@ -173,10 +152,42 @@ export async function loginAction(
     return { erreur: "Email ou mot de passe incorrect" };
   }
 
+  // Dit seulement à qui connaît le mot de passe : un inconnu n'apprend rien sur ce compte.
+  if (user.suspenduLe) return { erreur: "Ce compte est suspendu. Contacte-nous pour le réactiver." };
+
   const { token, expiresAt } = await creerSession(user.id);
   await poserCookieSession(token, expiresAt);
 
   redirect("/");
+}
+
+const SchemaMotDePasse = z
+  .object({
+    actuel: z.string().min(1, "Indique ton mot de passe actuel."),
+    nouveau: z.string().min(8, "Nouveau mot de passe : 8 caractères minimum."),
+    confirmation: z.string(),
+  })
+  .refine((d) => d.nouveau === d.confirmation, { message: "Les deux nouveaux mots de passe ne correspondent pas." });
+
+export async function changerMotDePasseAction(
+  _precedent: { erreur?: string; ok?: boolean } | undefined,
+  formData: FormData
+): Promise<{ erreur?: string; ok?: boolean }> {
+  const { id } = await exigerSession();
+  const parsed = SchemaMotDePasse.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? "Formulaire invalide" };
+
+  const [user] = await db.select().from(users).where(eq(users.id, id));
+  if (!user || !(await verifierMotDePasse(parsed.data.actuel, user.passwordHash))) return { erreur: "Mot de passe actuel incorrect." };
+
+  const passwordHash = await hashMotDePasse(parsed.data.nouveau);
+  const token = (await cookies()).get("session_id")?.value ?? "";
+  // Les autres appareils devront se reconnecter.
+  await db.batch([
+    db.update(users).set({ passwordHash }).where(eq(users.id, id)),
+    db.delete(sessions).where(and(eq(sessions.userId, id), ne(sessions.id, token))),
+  ]);
+  return { ok: true };
 }
 
 export async function logoutAction(): Promise<void> {

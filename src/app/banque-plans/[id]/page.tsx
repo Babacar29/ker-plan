@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AlertTriangle, ChevronLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { exigerSession } from "@/lib/acces";
 import { obtenirPlanReference } from "@/lib/banque-plans";
 import { validerPlanReferenceAction } from "@/app/banque-plans/actions";
 import { libelleChambres, libelleNiveaux, nombre } from "@/lib/format";
@@ -12,12 +12,11 @@ import { PlanAgrandissable } from "@/components/plan-vectoriel/plan-agrandissabl
 import { Button } from "@/components/ui/button";
 
 export default async function BanquePlanDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
+  const admin = (await exigerSession()).role === "admin";
 
   const { id } = await params;
   const ligne = await obtenirPlanReference(Number(id));
-  if (!ligne) notFound();
+  if (!ligne || (!admin && (ligne.statut !== "valide" || !ligne.planVectoriel))) notFound();
 
   const plan = ligne.planVectoriel;
   const nom = ligne.nom ?? ligne.source ?? `Plan ${ligne.id}`;
@@ -33,8 +32,8 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
         <div>
           <div className="flex flex-wrap items-center gap-x-2">
             <h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">{nom}</h1>
-            <RenommerPlan id={ligne.id} nom={nom} />
-            <SupprimerPlan id={ligne.id} nom={nom} />
+            {admin && <RenommerPlan id={ligne.id} nom={nom} />}
+            {admin && <SupprimerPlan id={ligne.id} nom={nom} />}
           </div>
           {resume && (
             <p className="mt-1 text-[15px] text-muted-foreground">

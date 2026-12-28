@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { CircleUserRound, LogOut } from "lucide-react";
 import { logoutAction } from "@/app/actions";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 
+const ADMIN = { href: "/admin", libelle: "Admin", sections: ["/admin"] };
 const LIENS: { href: string; libelle: string; sections: string[] }[] = [
   { href: "/", libelle: "Projets", sections: ["/projets", "/nouveau"] },
   { href: "/banque-plans", libelle: "Catalogue", sections: ["/banque-plans"] },
-  { href: "/parametres", libelle: "Paramètres", sections: ["/parametres"] },
 ];
 
 /** Navigation commune. Absente des écrans de connexion et d'inscription. */
-export function Entete() {
+export function Entete({ admin }: { admin: boolean }) {
   const chemin = usePathname();
   if (chemin.startsWith("/login") || chemin.startsWith("/signup")) return null;
 
@@ -25,7 +25,7 @@ export function Entete() {
           <Logo compact />
         </Link>
         <nav aria-label="Principale" className="flex flex-1 items-center sm:gap-2">
-          {LIENS.map((l) => {
+          {[...LIENS, ...(admin ? [ADMIN] : [])].map((l) => {
             const actif = chemin === l.href || l.sections.some((s) => chemin.startsWith(s));
             return (
               <Link
@@ -41,7 +41,17 @@ export function Entete() {
             );
           })}
         </nav>
-        <form action={logoutAction}>
+        <Button
+          variant="ghost"
+          size="icon"
+          nativeButton={false}
+          render={
+            <Link href="/compte" aria-label="Mon compte" title="Mon compte" aria-current={chemin === "/compte" ? "page" : undefined}>
+              <CircleUserRound />
+            </Link>
+          }
+        />
+        <form action={logoutAction} className="-ml-3 sm:-ml-7">
           <Button type="submit" variant="ghost" size="icon" aria-label="Se déconnecter" title="Se déconnecter">
             <LogOut />
           </Button>

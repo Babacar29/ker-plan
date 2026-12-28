@@ -3,22 +3,18 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
-import { getSession } from "@/lib/auth";
-import { creerPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
+import { exigerAdmin } from "@/lib/acces";
+import { journaliser } from "@/lib/admin";
+import { creerPlanReference, nomPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
 import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
 import { extraireImagesFond, remplacerImagesFond } from "@/lib/plan-vectoriel/image-fond";
 import { NOM_PLAN_MAX, type ResultatImport } from "@/lib/plan-vectoriel/types";
-
-async function exigerSession() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-}
 
 export async function importerPlanAction(
   _precedent: { erreur?: string } | undefined,
   formData: FormData
 ): Promise<{ erreur?: string }> {
-  await exigerSession();
+  const admin = await exigerAdmin();
 
   const fichier = formData.get("fichier");
   const source = formData.get("source");
@@ -60,31 +56,37 @@ export async function importerPlanAction(
     source: typeof source === "string" && source.trim() ? source.trim() : undefined,
   });
 
+  await journaliser(admin, "Plan importé", ligne.nom ?? `Plan ${ligne.id}`);
   revalidatePath("/banque-plans");
   redirect(`/banque-plans/${ligne.id}`);
 }
 
 export async function validerPlanReferenceAction(id: number): Promise<void> {
-  await exigerSession();
+  const admin = await exigerAdmin();
   await validerPlanReference(id);
+  await journaliser(admin, "Plan validé", (await nomPlanReference(id)) ?? `Plan ${id}`);
   revalidatePath("/banque-plans");
   revalidatePath(`/banque-plans/${id}`);
 }
 
 export async function renommerPlanReferenceAction(id: number, nom: string): Promise<{ erreur: string } | undefined> {
-  await exigerSession();
+  const admin = await exigerAdmin();
   const propre = typeof nom === "string" ? nom.trim() : "";
   if (!Number.isInteger(id) || !propre) return { erreur: "Donne un nom au plan." };
   if (propre.length > NOM_PLAN_MAX) return { erreur: `Nom trop long : ${NOM_PLAN_MAX} caractères au maximum.` };
+  const ancien = await nomPlanReference(id);
   await renommerPlanReference(id, propre);
+  await journaliser(admin, "Plan renommé", `${ancien ?? `Plan ${id}`} devient ${propre}`);
   revalidatePath("/banque-plans");
   revalidatePath(`/banque-plans/${id}`);
   revalidatePath("/projets", "layout");
 }
 
 export async function supprimerPlanReferenceAction(id: number): Promise<void> {
-  await exigerSession();
+  const admin = await exigerAdmin();
+  const nom = await nomPlanReference(id);
   await supprimerPlanReference(id);
+  await journaliser(admin, "Plan supprimé", nom ?? `Plan ${id}`);
   revalidatePath("/banque-plans");
   redirect("/banque-plans");
 }

@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import { mettreAJourForfaitMainOeuvreAction, mettreAJourPrixMateriauAction, mettreAJourRatioAction } from "@/app/actions";
+import { mettreAJourForfaitMainOeuvreAction, mettreAJourPrixMateriauAction, mettreAJourRatioAction } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { libelleCorpsMetier, type Catalogues } from "@/lib/cost-engine";

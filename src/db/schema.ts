@@ -1,5 +1,6 @@
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
-import { pgTable, serial, text, integer, numeric, jsonb, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, pgTable, serial, text, integer, numeric, jsonb, timestamp, pgEnum, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const modeBriquesEnum = pgEnum("mode_briques", ["usine", "fabrique"]);
 export const standingEnum = pgEnum("standing", ["economique", "moyen", "haut"]);
@@ -11,10 +12,36 @@ export const typeStructureEnum = pgEnum("type_structure", [
   "beton_banche",
 ]);
 
+export const roleUtilisateurEnum = pgEnum("role_utilisateur", ["client", "admin"]);
+export const moyenPaiementEnum = pgEnum("moyen_paiement", ["wave", "orange_money", "especes", "virement", "autre"]);
+
+/** Offres vendues aux clients. Une seule sert par défaut : celle de qui n'a pas d'abonnement en cours. */
+export const formules = pgTable(
+  "formules",
+  {
+    id: serial("id").primaryKey(),
+    nom: text("nom").notNull().unique(),
+    prixMensuelFcfa: integer("prix_mensuel_fcfa").notNull().default(0),
+    /** Nul : projets illimités. */
+    maxProjets: integer("max_projets"),
+    parDefaut: boolean("par_defaut").notNull().default(false),
+    /** Une formule retirée de la vente reste valable pour ceux qui l'ont. */
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("formules_une_seule_par_defaut").on(t.parDefaut).where(sql`${t.parDefaut}`)],
+);
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  role: roleUtilisateurEnum("role").notNull().default("client"),
+  suspenduLe: timestamp("suspendu_le"),
+  formuleId: integer("formule_id").references(() => formules.id, { onDelete: "restrict" }),
+  /** Nul avec une formule : sans date de fin. */
+  formuleFinLe: timestamp("formule_fin_le"),
+  derniereConnexionLe: timestamp("derniere_connexion_le"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -24,6 +51,38 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** Encaissements. L'email et la formule sont recopiés : la ligne reste juste si le client ou l'offre change. */
+export const paiements = pgTable(
+  "paiements",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    clientEmail: text("client_email").notNull(),
+    formuleNom: text("formule_nom").notNull(),
+    montantFcfa: integer("montant_fcfa").notNull(),
+    moyen: moyenPaiementEnum("moyen").notNull(),
+    mois: integer("mois").notNull(),
+    reference: text("reference"),
+    payeLe: timestamp("paye_le").notNull().defaultNow(),
+    annuleLe: timestamp("annule_le"),
+  },
+  (t) => [index("paiements_user_id_idx").on(t.userId), index("paiements_paye_le_idx").on(t.payeLe)],
+);
+
+/** Qui a fait quoi dans l'espace admin. */
+export const journalAdmin = pgTable(
+  "journal_admin",
+  {
+    id: serial("id").primaryKey(),
+    adminId: integer("admin_id").references(() => users.id, { onDelete: "set null" }),
+    adminEmail: text("admin_email").notNull(),
+    action: text("action").notNull(),
+    detail: text("detail").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("journal_admin_created_at_idx").on(t.createdAt)],
+);
 
 /** Catalogue prix matériaux, éditable dans paramètres. Clé stable référencée par le moteur de coût. */
 export const materiaux = pgTable("materiaux", {
@@ -87,6 +146,9 @@ export type NouveauProjet = typeof projets.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type NouvelUser = typeof users.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
+export type Formule = typeof formules.$inferSelect;
+export type Paiement = typeof paiements.$inferSelect;
+export type MoyenPaiement = Paiement["moyen"];
 
 export const statutPlanReferenceEnum = pgEnum("statut_plan_reference", [
   "brouillon",

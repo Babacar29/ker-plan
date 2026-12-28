@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { materiaux, mainOeuvre, ratiosConstruction } from "@/db/schema";
 import { eq, notInArray } from "drizzle-orm";
+import { libelleCorpsMetier } from "./cost-engine";
 
 /** Réglages de l'ancien devis par ratios : ces surfaces sont désormais mesurées sur le plan. */
 const RATIOS_SANS_EFFET = ["hauteur_mur_standard_m", "ratio_mur_perimetre_par_m2_batie", "ratio_circulation_par_m2_batie"];
@@ -15,14 +16,26 @@ export async function chargerCatalogues() {
   return { materiaux: listeMateriaux, mainOeuvre: listeMainOeuvre, ratios: listeRatios };
 }
 
-export async function mettreAJourPrixMateriau(id: number, prixUnitaireFcfa: number) {
-  await db.update(materiaux).set({ prixUnitaireFcfa: String(prixUnitaireFcfa) }).where(eq(materiaux.id, id));
+/** Chaque réglage renvoie ce qui a changé, pour le journal ; null si la ligne n'existe plus. */
+export type Changement = { libelle: string; avant: number; apres: number } | null;
+
+export async function mettreAJourPrixMateriau(id: number, prix: number): Promise<Changement> {
+  const [avant] = await db.select().from(materiaux).where(eq(materiaux.id, id));
+  if (!avant) return null;
+  await db.update(materiaux).set({ prixUnitaireFcfa: String(prix) }).where(eq(materiaux.id, id));
+  return { libelle: avant.libelle, avant: Number(avant.prixUnitaireFcfa), apres: prix };
 }
 
-export async function mettreAJourForfaitMainOeuvre(id: number, forfaitFcfaM2: number) {
-  await db.update(mainOeuvre).set({ forfaitFcfaM2: String(forfaitFcfaM2) }).where(eq(mainOeuvre.id, id));
+export async function mettreAJourForfaitMainOeuvre(id: number, forfait: number): Promise<Changement> {
+  const [avant] = await db.select().from(mainOeuvre).where(eq(mainOeuvre.id, id));
+  if (!avant) return null;
+  await db.update(mainOeuvre).set({ forfaitFcfaM2: String(forfait) }).where(eq(mainOeuvre.id, id));
+  return { libelle: `Main d'œuvre, ${libelleCorpsMetier(avant.corpsMetier).toLowerCase()}`, avant: Number(avant.forfaitFcfaM2), apres: forfait };
 }
 
-export async function mettreAJourRatio(id: number, valeur: number) {
+export async function mettreAJourRatio(id: number, valeur: number): Promise<Changement> {
+  const [avant] = await db.select().from(ratiosConstruction).where(eq(ratiosConstruction.id, id));
+  if (!avant) return null;
   await db.update(ratiosConstruction).set({ valeur: String(valeur) }).where(eq(ratiosConstruction.id, id));
+  return { libelle: avant.libelle, avant: Number(avant.valeur), apres: valeur };
 }

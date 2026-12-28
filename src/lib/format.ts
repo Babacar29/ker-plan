@@ -4,6 +4,10 @@ const entier = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 export const nombre = (v: number, decimales = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
 export const formaterFcfa = (montant: number) => `${entier.format(Math.round(montant))} FCFA`;
 export const formaterM2 = (v: number) => `${entier.format(Math.round(v))} m²`;
+const jour = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Dakar" });
+const jourEtHeure = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" });
+export const formaterDate = (d: Date) => jour.format(d);
+export const formaterDateHeure = (d: Date) => jourEtHeure.format(d);
 export const libelleNiveaux = (nb: number) => (nb <= 1 ? "Plain-pied" : `R+${nb - 1}`);
 export const libelleChambres = (nb: number) => (nb === 0 ? "Sans chambre" : `${nb} chambre${nb > 1 ? "s" : ""}`);
 

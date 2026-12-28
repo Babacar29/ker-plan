@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { EstimationCout, LigneCout } from "@/lib/cost-engine";
 import { formaterFcfa, quantite } from "@/lib/format";
 
@@ -21,11 +20,7 @@ export function Devis({ estimation, toitureTuile = false }: { estimation: Estima
       <Groupe titre="Main d'œuvre" part={100 - part} couleur="bg-[#a1a1a6]" total={totalMainOeuvreFcfa} lignes={estimation.postesMainOeuvre} />
 
       <p className="mt-5 text-[13px] leading-relaxed text-muted-foreground">
-        Surfaces mesurées sur le plan, prix réglables dans{" "}
-        <Link href="/parametres" className="text-primary hover:underline">
-          Paramètres
-        </Link>
-        . Non compris : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires
+        Surfaces mesurées sur le plan, prix indicatifs du marché. Non compris : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires
         {toitureTuile ? ", ainsi que les tuiles et leur charpente" : ""}.
       </p>
     </div>

@@ -17,7 +17,7 @@ export default async function AccueilPage() {
   if (!session) redirect("/login");
 
   const [projets, catalogues] = await Promise.all([listerProjets(session.user.id), chargerCatalogues()]);
-  if (projets.length === 0) return <PremierProjet />;
+  if (projets.length === 0) return <PremierProjet admin={session.user.role === "admin"} />;
 
   const fiches = projets.map((projet) => {
     const plan = estPlanVectoriel(projet.planGenere) ? projet.planGenere : null;
@@ -56,7 +56,7 @@ export default async function AccueilPage() {
 }
 
 /** Aucun projet : on part directement d'un plan du catalogue. */
-async function PremierProjet() {
+async function PremierProjet({ admin }: { admin: boolean }) {
   const catalogue = await listerCatalogue();
   const echelle = echelleCommune(catalogue.map((p) => p.plan));
 
@@ -66,10 +66,12 @@ async function PremierProjet() {
       <p className="mt-2 mb-8 max-w-prose text-[17px] text-muted-foreground">
         {catalogue.length > 0
           ? "Son prix se calcule tout de suite, matériaux et main d'œuvre compris."
-          : "Le catalogue est vide. Importe un plan tracé, puis valide-le pour créer ton premier projet."}
+          : admin
+            ? "Le catalogue est vide. Importe un plan tracé, puis valide-le pour créer ton premier projet."
+            : "Les premiers plans arrivent bientôt."}
       </p>
       {catalogue.length === 0 ? (
-        <Button nativeButton={false} render={<Link href="/banque-plans">Ouvrir le catalogue</Link>} />
+        admin && <Button nativeButton={false} render={<Link href="/banque-plans">Ouvrir le catalogue</Link>} />
       ) : (
         <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {catalogue.map((p) => (
