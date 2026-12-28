@@ -214,23 +214,23 @@ export function NouveauProjetForm({
                 `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
             </p>
           </div>
+          <Choix nom="structure" legende="Murs" options={STRUCTURES} valeur={etat.typeStructure} onChange={(v) => majChamp("typeStructure", v)} />
           <Choix
-            nom="toiture"
-            legende="Toiture"
-            options={TOITURES}
-            valeur={etat.typeToiture}
-            onChange={(v) => majChamp("typeToiture", v)}
-            aide={etat.typeToiture === "tuile" ? "Le prix des tuiles et de leur charpente n'est pas encore compté." : undefined}
+            nom="briques"
+            legende="Parpaings"
+            options={BRIQUES}
+            valeur={etat.modeBriques}
+            onChange={(v) => majChamp("modeBriques", v)}
+            aide={etat.typeStructure === "parpaing" ? undefined : "Le bas des murs, au contact du sol, reste en parpaing."}
           />
-          <Choix nom="briques" legende="Briques" options={BRIQUES} valeur={etat.modeBriques} onChange={(v) => majChamp("modeBriques", v)} />
-          <Choix nom="structure" legende="Structure" options={STRUCTURES} valeur={etat.typeStructure} onChange={(v) => majChamp("typeStructure", v)} />
+          <Choix nom="toiture" legende="Toiture" options={TOITURES} valeur={etat.typeToiture} onChange={(v) => majChamp("typeToiture", v)} />
           <Choix
             nom="standing"
             legende="Finitions"
             options={STANDINGS}
             valeur={etat.standing}
             onChange={(v) => majChamp("standing", v)}
-            aide="La structure et les finitions sont notées sur le projet, sans changer le prix pour l'instant."
+            aide="Carrelage, peinture, portes et fenêtres."
           />
         </div>
 

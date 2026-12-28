@@ -50,7 +50,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
       titre={projet.nom}
       detail={`${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resume.nbChambres)}`}
     >
-      <Devis estimation={calculerCout(projet, catalogues, calculerMetre(plan))} toitureTuile={projet.typeToiture === "tuile"} />
+      <Devis estimation={calculerCout(projet, catalogues, calculerMetre(plan))} />
       <div className="mt-5 border-t border-border pt-5">
         <Reperes
           faits={[
@@ -58,8 +58,8 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
             ["Terrain", formaterM2(Number(projet.surfaceTerrainM2))],
             ["Surface habitable", formaterM2(resume.surfaceHabitableM2)],
             ["Niveaux", libelleNiveaux(projet.nbNiveaux)],
-            ["Structure", STRUCTURES[projet.typeStructure]],
-            ["Briques", BRIQUES[projet.modeBriques]],
+            ["Murs", STRUCTURES[projet.typeStructure]],
+            ["Parpaings", BRIQUES[projet.modeBriques]],
             ["Toiture", TOITURES[projet.typeToiture]],
             ["Finitions", STANDINGS[projet.standing]],
           ]}

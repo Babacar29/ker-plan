@@ -27,4 +27,4 @@ export const STRUCTURES = {
 } as const;
 export const TOITURES = { dalle_beton: "Dalle béton", tole_bac_alu: "Tôle bac alu", tuile: "Tuile" } as const;
 export const STANDINGS = { economique: "Économique", moyen: "Moyen", haut: "Haut standing" } as const;
-export const BRIQUES = { usine: "Achetées à l'usine", fabrique: "Fabriquées sur site" } as const;
+export const BRIQUES = { usine: "Achetés à l'usine", fabrique: "Fabriqués sur site" } as const;
