@@ -34,7 +34,7 @@ export function PleinEcran({
             <div className="flex flex-wrap items-center gap-2">
               {actions}
               <DialogPrimitive.Close render={<Button variant="outline" size="sm" />}>
-                <Minimize2 className="size-4" /> Quitter le plein écran
+                <Minimize2 /> <span>Quitter<span className="max-sm:hidden"> le plein écran</span></span>
               </DialogPrimitive.Close>
             </div>
           </header>

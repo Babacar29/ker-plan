@@ -31,8 +31,10 @@ export function RenommerPlan({ id, nom }: { id: number; nom: string }) {
 
   return (
     <Dialog open={ouvert} onOpenChange={basculer}>
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <Pencil className="size-4" /> Renommer
+      <DialogTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label={`Renommer ${nom}`} title="Renommer" className="text-muted-foreground" />}
+      >
+        <Pencil />
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={enregistrer} className="grid gap-4">

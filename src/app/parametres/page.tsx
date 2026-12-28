@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { chargerCatalogues } from "@/lib/params";
 import { ParametresEditor } from "@/components/parametres-editor";
-import { ArrowLeft } from "lucide-react";
 
 export default async function ParametresPage() {
   const session = await getSession();
@@ -12,18 +10,12 @@ export default async function ParametresPage() {
   const catalogues = await chargerCatalogues();
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-12">
-      <Link
-        href="/"
-        className="mb-6 inline-flex items-center gap-2 text-[17px] text-primary transition-colors hover:underline"
-      >
-        <ArrowLeft className="size-4" /> Retour
-      </Link>
-      <h1 className="text-[34px] font-semibold tracking-tight text-foreground mb-2">Paramètres</h1>
-      <p className="text-[17px] text-muted-foreground mb-8">
-        Ajuste les prix et ratios. Chaque changement se répercute immédiatement sur le devis de tous tes projets.
+    <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">Paramètres</h1>
+      <p className="mt-2 mb-10 max-w-prose text-[17px] text-muted-foreground">
+        Mets ici les prix de tes fournisseurs. Le devis de tous les projets se recalcule aussitôt.
       </p>
       <ParametresEditor {...catalogues} />
-    </div>
+    </main>
   );
 }

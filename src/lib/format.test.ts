@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { libelleChambres, libelleNiveaux, quantite } from "./format";
+
+describe("textes affichés", () => {
+  it("accorde les unités en toutes lettres, pas les symboles", () => {
+    expect(quantite(365, "sac")).toBe("365 sacs");
+    expect(quantite(7, "unité")).toBe("7 unités");
+    expect(quantite(1.5, "sac")).toBe("1,5 sac");
+    expect(quantite(15.44, "m²")).toBe("15,4 m²");
+    expect(quantite(20, "kg")).toBe("20 kg");
+  });
+
+  it("nomme les niveaux et les chambres", () => {
+    expect([1, 2, 3].map(libelleNiveaux)).toEqual(["Plain-pied", "R+1", "R+2"]);
+    expect([0, 1, 2].map(libelleChambres)).toEqual(["Sans chambre", "1 chambre", "2 chambres"]);
+  });
+});

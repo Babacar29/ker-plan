@@ -39,7 +39,7 @@ export function ProjetActions({ projetId, projetNom }: { projetId: number; proje
         }
       />
       <Dialog>
-        <DialogTrigger render={<Button variant="outline" size="sm" className="text-destructive hover:text-destructive" />}>
+        <DialogTrigger render={<Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" />}>
           <Trash2 className="size-4" />
           Supprimer
         </DialogTrigger>

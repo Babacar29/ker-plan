@@ -1,0 +1,22 @@
+/** Textes et nombres affichés partout de la même façon. */
+const entier = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+
+export const nombre = (v: number, decimales = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
+export const formaterFcfa = (montant: number) => `${entier.format(Math.round(montant))} FCFA`;
+export const formaterM2 = (v: number) => `${entier.format(Math.round(v))} m²`;
+export const libelleNiveaux = (nb: number) => (nb <= 1 ? "Plain-pied" : `R+${nb - 1}`);
+export const libelleChambres = (nb: number) => (nb === 0 ? "Sans chambre" : `${nb} chambre${nb > 1 ? "s" : ""}`);
+
+/** « 365 sacs », « 1 sac », « 15,4 m² » : seules les unités écrites en toutes lettres s'accordent. */
+export const quantite = (v: number, unite: string) =>
+  `${nombre(v, 1)} ${unite}${v >= 2 && /^[a-zà-ÿ]{3,}$/i.test(unite) ? "s" : ""}`;
+
+export const STRUCTURES = {
+  parpaing: "Parpaing",
+  brique_terre_stabilisee: "Terre stabilisée",
+  brique_cuite: "Brique cuite",
+  beton_banche: "Béton banché",
+} as const;
+export const TOITURES = { dalle_beton: "Dalle béton", tole_bac_alu: "Tôle bac alu", tuile: "Tuile" } as const;
+export const STANDINGS = { economique: "Économique", moyen: "Moyen", haut: "Haut standing" } as const;
+export const BRIQUES = { usine: "Achetées à l'usine", fabrique: "Fabriquées sur site" } as const;

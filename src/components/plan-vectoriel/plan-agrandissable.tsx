@@ -9,6 +9,7 @@ import { VisionneusePlan, type Vue } from "./visionneuse-plan";
 export function PlanAgrandissable({
   plan,
   vueInitiale,
+  fondInitial,
   titre,
   detail,
   volet,
@@ -16,6 +17,7 @@ export function PlanAgrandissable({
 }: {
   plan: PlanVectoriel;
   vueInitiale?: Vue;
+  fondInitial?: boolean;
   titre: string;
   detail?: string;
   volet?: ReactNode;
@@ -33,20 +35,20 @@ export function PlanAgrandissable({
     <>
       {/* Une seule vue 3D à la fois : celle de la page s'efface derrière le plein écran. */}
       {ouvert ? (
-        <div className="h-[600px] max-h-[80dvh]" />
+        <div className="h-[380px] sm:h-[600px] sm:max-h-[80dvh]" />
       ) : (
-        <VisionneusePlan plan={plan} vueInitiale={vueInitiale} onPleinEcran={() => setOuvert(true)} />
+        <VisionneusePlan plan={plan} vueInitiale={vueInitiale} fondInitial={fondInitial} onPleinEcran={() => setOuvert(true)} />
       )}
       <PleinEcran ouvert={ouvert} onFermer={fermer} titre={titre} detail={detail}>
         {volet ? (
           <div className="h-full overflow-y-auto lg:grid lg:grid-cols-[1fr_420px] lg:overflow-hidden">
             <div className="h-[60dvh] lg:h-full lg:min-h-0">
-              <VisionneusePlan plan={plan} vueInitiale={vueInitiale} remplir />
+              <VisionneusePlan plan={plan} vueInitiale={vueInitiale} fondInitial={fondInitial} remplir />
             </div>
             <aside className="border-t border-border p-5 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">{volet}</aside>
           </div>
         ) : (
-          <VisionneusePlan plan={plan} vueInitiale={vueInitiale} remplir />
+          <VisionneusePlan plan={plan} vueInitiale={vueInitiale} fondInitial={fondInitial} remplir />
         )}
       </PleinEcran>
     </>

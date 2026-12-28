@@ -18,7 +18,7 @@ export type EstimationCout = {
   totalFcfa: number;
 };
 
-type Catalogues = {
+export type Catalogues = {
   materiaux: Materiau[];
   mainOeuvre: MainOeuvre[];
   ratios: RatioConstruction[];
@@ -143,14 +143,14 @@ function ligne(
   };
 }
 
-function libelleCorpsMetier(corpsMetier: string): string {
+export function libelleCorpsMetier(corpsMetier: string): string {
   const noms: Record<string, string> = {
     gros_oeuvre_macon: "Gros œuvre (maçon)",
     electricite: "Électricité",
     plomberie: "Plomberie",
     peinture_finitions: "Peinture & finitions",
     menuiserie: "Menuiserie",
-    fabrication_briques: "Main d'œuvre fabrication briques",
+    fabrication_briques: "Fabrication des briques",
   };
   return noms[corpsMetier] ?? corpsMetier;
 }

@@ -28,11 +28,12 @@ export function LogoMark({ className, variant = "color" }: LogoProps) {
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+/** `compact` : plus petit, et sans le nom sur téléphone. */
+export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <div className={`flex items-center gap-[0.6rem] ${className ?? ""}`}>
-      <LogoMark className="h-10 w-10" />
-      <span className="text-[1.6rem] font-semibold tracking-[-0.03em]">
+      <LogoMark className={compact ? "size-8" : "size-10"} />
+      <span className={`font-semibold tracking-[-0.03em] ${compact ? "text-xl max-sm:hidden" : "text-[1.6rem]"}`}>
         <span className="text-[#1d1d1f] dark:text-white">ker</span>
         <span className="text-[#0066cc]">-plan</span>
       </span>

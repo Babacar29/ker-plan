@@ -1,114 +1,90 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { listerCatalogue } from "@/lib/banque-plans";
+import { calculerCout } from "@/lib/cost-engine";
+import { formaterFcfa, formaterM2, libelleChambres, libelleNiveaux } from "@/lib/format";
+import { chargerCatalogues } from "@/lib/params";
+import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { listerProjets } from "@/lib/projets";
-import { logoutAction } from "@/app/actions";
+import { TuilePlan } from "@/components/plan-vectoriel/tuile-plan";
+import { echelleCommune } from "@/components/plan-vectoriel/vignette-plan";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Logo } from "@/components/logo";
-import { LayoutTemplate, Plus, Settings, Home as HomeIcon, LogOut } from "lucide-react";
 
-const LABEL_STRUCTURE: Record<string, string> = {
-  parpaing: "Parpaing",
-  brique_terre_stabilisee: "Brique terre stabilisée",
-  brique_cuite: "Brique cuite",
-  beton_banche: "Béton banché",
-};
-
-export default async function DashboardPage() {
+export default async function AccueilPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const projets = await listerProjets(session.user.id);
+  const [projets, catalogues] = await Promise.all([listerProjets(session.user.id), chargerCatalogues()]);
+  if (projets.length === 0) return <PremierProjet />;
+
+  const fiches = projets.map((projet) => {
+    const plan = estPlanVectoriel(projet.planGenere) ? projet.planGenere : null;
+    return { projet, plan, cout: plan && calculerCout(projet, catalogues, calculerMetre(plan)).totalFcfa };
+  });
+  const echelle = echelleCommune(fiches.flatMap((f) => f.plan ?? []));
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-12">
-      <header className="flex items-center justify-between gap-4 mb-10 border-b border-border pb-8">
-        <div className="flex flex-col gap-2">
-          <Logo />
-          <h1 className="text-[34px] font-semibold tracking-tight text-foreground">Tes projets</h1>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={
-              <Link href="/banque-plans">
-                <LayoutTemplate className="size-4" />
-                Catalogue de plans
-              </Link>
-            }
-          />
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={
-              <Link href="/parametres">
-                <Settings className="size-4" />
-                Paramètres
-              </Link>
-            }
-          />
-          <Button
-            nativeButton={false}
-            render={
-              <Link href="/nouveau">
-                <Plus className="size-4" />
-                Nouveau projet
-              </Link>
-            }
-          />
-          <form action={logoutAction}>
-            <Button type="submit" variant="ghost" size="sm">
-              <LogOut className="size-4" />
-              Déconnexion
-            </Button>
-          </form>
-        </div>
-      </header>
-
-      {projets.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
-            <HomeIcon className="size-10 text-muted-foreground" />
-            <div>
-              <p className="font-semibold text-foreground">Aucun projet pour l&apos;instant</p>
-              <p className="text-sm text-muted-foreground">
-                Choisis un plan du catalogue, on calcule le devis.
-              </p>
-            </div>
-            <Button
-              nativeButton={false}
-              render={
-                <Link href="/nouveau">
-                  <Plus className="size-4" />
-                  Créer mon premier projet
-                </Link>
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">Tes projets</h1>
+        <Button nativeButton={false} render={<Link href="/nouveau"><Plus /> Nouveau projet</Link>} />
+      </div>
+      <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        {fiches.map(({ projet, plan, cout }) => (
+          <li key={projet.id}>
+            <TuilePlan
+              href={`/projets/${projet.id}`}
+              plan={plan}
+              echelle={echelle}
+              absent="Plan à choisir"
+              titre={projet.nom}
+              detail={
+                plan
+                  ? `${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resumerPlan(plan).nbChambres)}, ${libelleNiveaux(projet.nbNiveaux).toLowerCase().replace("r+", "R+")}`
+                  : "Ancien projet, sans plan mesuré"
               }
-            />
-          </CardContent>
-        </Card>
+            >
+              {cout !== null && <p className="mt-2 text-[17px] font-semibold tabular-nums">{formaterFcfa(cout)}</p>}
+            </TuilePlan>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+/** Aucun projet : on part directement d'un plan du catalogue. */
+async function PremierProjet() {
+  const catalogue = await listerCatalogue();
+  const echelle = echelleCommune(catalogue.map((p) => p.plan));
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <h1 className="text-[28px] font-semibold tracking-tight text-balance sm:text-[34px]">Choisis le plan de ta future maison</h1>
+      <p className="mt-2 mb-8 max-w-prose text-[17px] text-muted-foreground">
+        {catalogue.length > 0
+          ? "Son prix se calcule tout de suite, matériaux et main d'œuvre compris."
+          : "Le catalogue est vide. Importe un plan tracé, puis valide-le pour créer ton premier projet."}
+      </p>
+      {catalogue.length === 0 ? (
+        <Button nativeButton={false} render={<Link href="/banque-plans">Ouvrir le catalogue</Link>} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {projets.map((projet) => (
-            <Link key={projet.id} href={`/projets/${projet.id}`} className="cursor-pointer">
-              <Card className="h-full transition-colors hover:border-primary/40">
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between text-[17px] font-semibold">
-                    {projet.nom}
-                    <Badge>R+{projet.nbNiveaux - 1}</Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-1 text-sm text-muted-foreground">
-                  <p>{Number(projet.surfaceBatieM2)} m² au sol · {LABEL_STRUCTURE[projet.typeStructure]}</p>
-                  <p>Terrain {Number(projet.surfaceTerrainM2)} m²</p>
-                </CardContent>
-              </Card>
-            </Link>
+        <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {catalogue.map((p) => (
+            <li key={p.id}>
+              <TuilePlan
+                href={`/nouveau?plan=${p.id}`}
+                plan={p.plan}
+                echelle={echelle}
+                titre={p.nom}
+                detail={`${formaterM2(p.resume.empriseM2)} au sol, ${libelleChambres(p.resume.nbChambres)}`}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </main>
   );
 }

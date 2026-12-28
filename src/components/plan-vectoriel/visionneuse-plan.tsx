@@ -24,7 +24,7 @@ function Onglets<T extends string | number>({ choix, actif, onChange }: { choix:
           type="button"
           aria-pressed={valeur === actif}
           onClick={() => onChange(valeur)}
-          className={`rounded-full px-3 py-1 text-sm ${valeur === actif ? "bg-foreground text-background" : "hover:bg-background"}`}
+          className={`rounded-full px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${valeur === actif ? "bg-background font-semibold" : "text-muted-foreground hover:text-foreground"}`}
         >
           {libelle}
         </button>
@@ -37,24 +37,27 @@ function Onglets<T extends string | number>({ choix, actif, onChange }: { choix:
 export function VisionneusePlan({
   plan,
   vueInitiale = "maison",
+  fondInitial = true,
   remplir = false,
   onPleinEcran,
 }: {
   plan: PlanVectoriel;
   vueInitiale?: Vue;
+  /** Montre l'image d'origine sous le tracé : utile pour relire, gênant pour regarder. */
+  fondInitial?: boolean;
   /** Occupe toute la hauteur du parent au lieu d'une hauteur fixe. */
   remplir?: boolean;
   onPleinEcran?: () => void;
 }) {
   const [vue, setVue] = useState<Vue>(vueInitiale);
   const [indexNiveau, setIndexNiveau] = useState(0);
-  const [afficherFond, setAfficherFond] = useState(true);
+  const [afficherFond, setAfficherFond] = useState(fondInitial);
   const cadre = useMemo(() => emprisePlan(plan), [plan]);
   const niveau = plan.niveaux[indexNiveau];
 
   return (
     <div className={remplir ? "flex h-full flex-col" : undefined}>
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-3 sm:px-4">
         <Onglets choix={VUES} actif={vue} onChange={setVue} />
         {plan.niveaux.length > 1 && vue !== "maison" && (
           <Onglets choix={plan.niveaux.map((n): [number, string] => [n.index, n.nom])} actif={indexNiveau} onChange={setIndexNiveau} />
@@ -66,12 +69,12 @@ export function VisionneusePlan({
           </label>
         )}
         {onPleinEcran && (
-          <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={onPleinEcran}>
-            <Maximize2 className="size-4" /> Plein écran
+          <Button type="button" variant="outline" size="sm" className="ml-auto max-sm:size-9 max-sm:px-0" aria-label="Plein écran" onClick={onPleinEcran}>
+            <Maximize2 /> <span className="max-sm:hidden">Plein écran</span>
           </Button>
         )}
       </div>
-      <div className={remplir ? "min-h-0 flex-1" : "h-[600px] max-h-[80dvh]"}>
+      <div className={remplir ? "min-h-0 flex-1" : "h-[380px] sm:h-[600px] sm:max-h-[80dvh]"}>
         {vue === "2d" ? (
           <Vue2D niveau={niveau} niveauDessous={plan.niveaux[indexNiveau - 1]} cadre={cadre} afficherFond={afficherFond} opaciteFond={0.6} />
         ) : (
