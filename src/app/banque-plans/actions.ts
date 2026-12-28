@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { getSession } from "@/lib/auth";
-import { creerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
+import { creerPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
 import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
 import { extraireImagesFond, remplacerImagesFond } from "@/lib/plan-vectoriel/image-fond";
-import type { ResultatImport } from "@/lib/plan-vectoriel/types";
+import { NOM_PLAN_MAX, type ResultatImport } from "@/lib/plan-vectoriel/types";
 
 async function exigerSession() {
   const session = await getSession();
@@ -69,6 +69,17 @@ export async function validerPlanReferenceAction(id: number): Promise<void> {
   await validerPlanReference(id);
   revalidatePath("/banque-plans");
   revalidatePath(`/banque-plans/${id}`);
+}
+
+export async function renommerPlanReferenceAction(id: number, nom: string): Promise<{ erreur: string } | undefined> {
+  await exigerSession();
+  const propre = typeof nom === "string" ? nom.trim() : "";
+  if (!Number.isInteger(id) || !propre) return { erreur: "Donne un nom au plan." };
+  if (propre.length > NOM_PLAN_MAX) return { erreur: `Nom trop long : ${NOM_PLAN_MAX} caractères au maximum.` };
+  await renommerPlanReference(id, propre);
+  revalidatePath("/banque-plans");
+  revalidatePath(`/banque-plans/${id}`);
+  revalidatePath("/projets", "layout");
 }
 
 export async function supprimerPlanReferenceAction(id: number): Promise<void> {

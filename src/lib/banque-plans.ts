@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { plansReference, type PlanReference } from "@/db/schema";
 import { resumerPlan, type ResumePlan } from "@/lib/plan-vectoriel/metre";
@@ -53,6 +53,20 @@ export async function validerPlanReference(id: number): Promise<void> {
     .update(plansReference)
     .set({ statut: "valide" })
     .where(and(eq(plansReference.id, id), isNotNull(plansReference.planVectoriel)));
+}
+
+/** Change aussi le nom dans le tracé : c'est lui que copient les nouveaux projets. */
+export async function renommerPlanReference(id: number, nom: string): Promise<void> {
+  await db
+    .update(plansReference)
+    .set({ nom, planVectoriel: sql`jsonb_set(${plansReference.planVectoriel}, '{nom}', to_jsonb(${nom}::text))` })
+    .where(eq(plansReference.id, id));
+}
+
+/** Nom actuel d'un plan du catalogue, ou null s'il n'y est plus. */
+export async function nomPlanReference(id: number): Promise<string | null> {
+  const [ligne] = await db.select({ nom: plansReference.nom }).from(plansReference).where(eq(plansReference.id, id));
+  return ligne?.nom ?? null;
 }
 
 export async function supprimerPlanReference(id: number): Promise<void> {

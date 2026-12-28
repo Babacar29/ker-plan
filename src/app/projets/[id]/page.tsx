@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { obtenirProjet } from "@/lib/projets";
+import { nomPlanReference } from "@/lib/banque-plans";
 import { chargerCatalogues } from "@/lib/params";
 import { calculerCout, type LigneCout } from "@/lib/cost-engine";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
@@ -45,6 +46,8 @@ export default async function ProjetPage({
   if (!estPlanVectoriel(plan)) return <ProjetSansPlan id={projet.id} nom={projet.nom} />;
 
   const estimation = calculerCout(projet, await chargerCatalogues(), calculerMetre(plan));
+  // Le projet garde sa copie du plan, mais suit le nom du catalogue tant que le plan y est.
+  const nomPlan = (projet.planReferenceId !== null && (await nomPlanReference(projet.planReferenceId))) || plan.nom;
   const surfaceHabitable = resumerPlan(plan).surfaceHabitableM2;
   // Posé par la création et la modification du projet : le devis tout juste calculé s'ouvre en grand.
   const pleinEcran = (await searchParams)["plein-ecran"] === "1";
@@ -93,7 +96,7 @@ export default async function ProjetPage({
         <div className="mb-8 flex flex-col gap-4 border-b border-border pb-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-              {plan.nom}
+              {nomPlan}
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[40px]">{projet.nom}</h1>
           </div>
@@ -119,7 +122,7 @@ export default async function ProjetPage({
             <PlanAgrandissable
               plan={plan}
               titre={projet.nom}
-              detail={`${plan.nom} · ${formaterFcfa(estimation.totalFcfa)}`}
+              detail={`${nomPlan} · ${formaterFcfa(estimation.totalFcfa)}`}
               volet={devis}
               ouvertAuDepart={pleinEcran}
             />

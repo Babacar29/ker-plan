@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { obtenirPlanReference } from "@/lib/banque-plans";
 import { validerPlanReferenceAction } from "@/app/banque-plans/actions";
+import { RenommerPlan } from "@/components/banque-plans/renommer-plan";
 import { PlanAgrandissable } from "@/components/plan-vectoriel/plan-agrandissable";
 import { Button } from "@/components/ui/button";
 import { resumerPlan } from "@/lib/plan-vectoriel/metre";
@@ -20,6 +21,7 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
   if (!ligne) notFound();
 
   const plan = ligne.planVectoriel;
+  const nom = ligne.nom ?? ligne.source ?? `Plan ${ligne.id}`;
   const resume = plan ? resumerPlan(plan) : null;
 
   return (
@@ -29,7 +31,10 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
       </Link>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[34px] font-semibold tracking-tight text-foreground">{ligne.nom ?? ligne.source ?? `Plan ${ligne.id}`}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[34px] font-semibold tracking-tight text-foreground">{nom}</h1>
+            <RenommerPlan id={ligne.id} nom={nom} />
+          </div>
           {resume && (
             <p className="text-[15px] text-muted-foreground">
               {fmt(resume.largeurM)} × {fmt(resume.profondeurM)} m · {fmt(resume.empriseM2)} m² au sol · {resume.nbChambres} chambre(s) · R+{resume.nbNiveaux - 1}
@@ -69,7 +74,7 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
             </div>
           )}
           <div className="mb-6 overflow-hidden rounded-xl border border-border bg-white">
-            <PlanAgrandissable plan={plan} vueInitiale="2d" titre={ligne.nom ?? plan.nom} />
+            <PlanAgrandissable plan={plan} vueInitiale="2d" titre={nom} />
           </div>
           {plan.niveaux.map((n) => (
             <table key={n.id} className="mb-6 w-full text-sm">

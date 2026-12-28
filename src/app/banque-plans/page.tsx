@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { listerPlansReference } from "@/lib/banque-plans";
+import { RenommerPlan } from "@/components/banque-plans/renommer-plan";
 import { ImportForm } from "@/components/banque-plans/import-form";
 import { supprimerPlanReferenceAction } from "@/app/banque-plans/actions";
 import { ArrowLeft } from "lucide-react";
@@ -33,9 +34,9 @@ export default async function BanquePlansPage() {
         {plans.map((plan) => (
           <li
             key={plan.id}
-            className="flex items-center justify-between rounded-xl border border-border p-4"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"
           >
-            <Link href={`/banque-plans/${plan.id}`} className="flex-1">
+            <Link href={`/banque-plans/${plan.id}`} className="min-w-40 flex-1">
               <p className="text-[15px] font-medium text-foreground">
                 {plan.nom ?? plan.source ?? `Plan ${plan.id}`}
                 {plan.empriseM2 && ` · ${Number(plan.empriseM2).toLocaleString("fr-FR")} m²`}
@@ -45,6 +46,7 @@ export default async function BanquePlansPage() {
                 {plan.nom && plan.source ? ` · ${plan.source}` : ""}
               </p>
             </Link>
+            <RenommerPlan id={plan.id} nom={plan.nom ?? plan.source ?? `Plan ${plan.id}`} />
             <form action={supprimerPlanReferenceAction.bind(null, plan.id)}>
               <button type="submit" className="text-[13px] text-destructive hover:underline">
                 Supprimer

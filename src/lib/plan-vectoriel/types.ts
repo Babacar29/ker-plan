@@ -145,3 +145,6 @@ export interface ResultatImport {
   plan: PlanVectoriel;
   avertissements: string[];
 }
+
+/** Longueur maximale du nom d'un plan du catalogue. */
+export const NOM_PLAN_MAX = 80;
