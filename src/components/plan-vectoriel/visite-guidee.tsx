@@ -134,7 +134,7 @@ function Scene({
       const avant = Number(t.has("ArrowUp") || t.has("KeyW")) - Number(t.has("ArrowDown") || t.has("KeyS"));
       const cote = Number(t.has("KeyD")) - Number(t.has("KeyA"));
       const tourne = Number(t.has("ArrowLeft")) - Number(t.has("ArrowRight"));
-      if (tourne) visiteur.regarder(tourne * dt * 1.6, 0);
+      if (tourne) visiteur.regarder(tourne * dt * 1.1, 0);
       if (avant || cote) visiteur.marcher(avant, cote, dt);
       if (visiteur.avancer(dt)) onSuivante();
 

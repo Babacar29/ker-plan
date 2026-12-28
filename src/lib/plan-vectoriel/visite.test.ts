@@ -52,6 +52,21 @@ describe("visite guidée", () => {
     expect(v.allerVers({ x: 999, y: 999 })).toBe(false);
   });
 
+  it("laisse le temps de voir chaque pièce, sans mouvement brusque", () => {
+    const v = new Visiteur(plan);
+    v.automatique = true;
+    v.allerA(2);
+    let arret = 0;
+    for (let fini = false; !fini; ) {
+      const [cap, p] = [v.cap, v.position];
+      fini = v.avancer(1 / 30);
+      expect(Math.abs(v.cap - cap) * 30).toBeLessThan(0.8);
+      expect(Math.hypot(v.position.x - p.x, v.position.y - p.y) * 30).toBeLessThan(1.5);
+      if (!v.enMarche) arret += 1 / 30;
+    }
+    expect(arret).toBeGreaterThan(10);
+  });
+
   it("laisse la personne regarder ailleurs pendant qu'elle marche", () => {
     const v = new Visiteur(plan);
     v.allerA(2);

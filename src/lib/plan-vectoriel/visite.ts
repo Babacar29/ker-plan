@@ -13,12 +13,16 @@ const PAS_M = PAS_SOL_M;
 /** Demi-largeur du visiteur : assez fin pour une porte de 60 cm. */
 const RAYON_M = 0.2;
 const HAUTEUR_CORPS_M = 1.8;
-const VITESSE_M_S = 1.5;
+/** Pas de visite, plus lent qu'une marche normale : on regarde autour de soi. */
+const VITESSE_M_S = 0.8;
+/** Au clavier, la personne choisit elle-même quand s'arrêter. */
+const VITESSE_CLAVIER_M_S = 1.2;
 /** Un long trajet se fait d'un pas plus vif, pour ne pas faire attendre. */
-const TRAJET_MAX_S = 6;
-const ROTATION_RAD_S = 1.9;
-const ARRET_S = 5;
-const BALAYAGE_RAD = 0.5;
+const TRAJET_MAX_S = 12;
+const ROTATION_RAD_S = 0.7;
+/** Temps passé dans chaque pièce, une fois tourné vers elle. */
+const ARRET_S = 11;
+const BALAYAGE_RAD = 0.55;
 const PETITE_PIECE_M2 = 8;
 const PITCH_MAX_RAD = 1.2;
 /** Regard naturel : un peu vers le bas, sur les meubles plutôt que le plafond. */
@@ -169,7 +173,7 @@ export class Terrain {
   }
 
   degage(a: Point, b: Point): boolean {
-    const n = Math.max(1, Math.ceil(distance(a, b) / 0.02));
+    const n = Math.max(1, Math.ceil(distance(a, b) / 0.005));
     for (let i = 0; i <= n; i++) {
       const c = this.caseDe(ajoute(a, mul(sous(b, a), i / n)));
       if (!this.libres[c] || this.genes[c]) return false;
@@ -467,7 +471,7 @@ export class Visiteur {
 
   /** Un pas au clavier. On glisse le long des murs au lieu de s'y coller. */
   marcher(avant: number, cote: number, dt: number): void {
-    const d = VITESSE_M_S * dt;
+    const d = VITESSE_CLAVIER_M_S * dt;
     const pas = {
       x: (-Math.sin(this.cap) * avant + Math.cos(this.cap) * cote) * d,
       y: (-Math.cos(this.cap) * avant - Math.sin(this.cap) * cote) * d,
@@ -487,7 +491,9 @@ export class Visiteur {
 
   /** Avance la visite de `dt` secondes. Renvoie true quand il est temps de passer à la pièce suivante. */
   avancer(dt: number): boolean {
-    let reste = this.vitesse * dt;
+    // On se tourne d'abord, on avance ensuite : sans cela on marcherait de côté.
+    const devant = this.route.length > 0 && !this.regardLibre ? Math.cos(ecartAngle(capVers(this.position, this.route[0]), this.cap)) : 1;
+    let reste = this.vitesse * Math.max(0.1, devant) * dt;
     while (reste > 0 && this.route.length > 0) {
       const d = distance(this.position, this.route[0]);
       if (d <= reste) {
@@ -500,8 +506,10 @@ export class Visiteur {
     }
 
     const enRoute = this.route.length > 0;
-    if (!enRoute && this.automatique) this.arret += dt;
     let vise = this.capVise;
+    // Le temps d'arrêt ne court qu'une fois le regard posé sur la pièce.
+    const tourne = vise !== null && !this.regardLibre && this.arret === 0 && Math.abs(ecartAngle(vise, this.cap)) > 0.1;
+    if (!enRoute && this.automatique && !tourne) this.arret += dt;
     if (this.regardLibre) vise = null;
     else if (enRoute) vise = distance(this.position, this.route[0]) > 0.05 ? capVers(this.position, this.route[0]) : this.cap;
     else if (vise !== null && this.automatique) vise += BALAYAGE_RAD * Math.sin((2 * Math.PI * this.arret) / ARRET_S);
@@ -509,7 +517,7 @@ export class Visiteur {
       const ecart = ecartAngle(vise, this.cap);
       const max = ROTATION_RAD_S * dt;
       // Ralentit en approchant de la direction visée, pour un regard sans à-coups.
-      this.cap += Math.max(-max, Math.min(max, ecart * Math.min(1, dt * 4)));
+      this.cap += Math.max(-max, Math.min(max, ecart * Math.min(1, dt * 2.5)));
       this.pitch += (PITCH_REPOS_RAD - this.pitch) * Math.min(1, dt * 2);
     }
     if (!this.automatique || enRoute || this.arret < ARRET_S) return false;
