@@ -23,7 +23,7 @@ export function Choix<T extends string>({
         {(Object.entries(options) as [T, string][]).map(([v, libelle]) => (
           <label key={v} className="cursor-pointer">
             <input type="radio" name={nom} value={v} checked={valeur === v} onChange={() => onChange(v)} className="peer sr-only" />
-            <span className="flex h-10 items-center rounded-full border border-input px-4 text-sm transition-colors peer-checked:border-primary peer-checked:bg-primary/5 peer-checked:font-semibold peer-checked:text-primary peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:bg-muted">
+            <span className="flex h-11 items-center rounded-[14px] border border-input px-4 text-sm transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:bg-muted">
               {libelle}
             </span>
           </label>

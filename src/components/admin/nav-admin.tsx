@@ -26,7 +26,7 @@ export function NavAdmin() {
 
   return (
     <nav aria-label="Administration" className="border-b border-border lg:w-56 lg:shrink-0 lg:border-r lg:border-b-0">
-      <div ref={barre} className="flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] sm:px-4 lg:sticky lg:top-14 lg:flex-col lg:px-3 lg:py-6">
+      <div ref={barre} className="flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] sm:px-4 lg:sticky lg:top-0 lg:flex-col lg:px-3 lg:py-6">
         {ONGLETS.map((o) => {
           const actif = o.href === "/admin" ? chemin === o.href : chemin.startsWith(o.href);
           return (
@@ -34,7 +34,7 @@ export function NavAdmin() {
               key={o.href}
               href={o.href}
               aria-current={actif ? "page" : undefined}
-              className={`flex items-center gap-3 border-b-2 px-3 py-3 text-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset lg:rounded-md lg:border-b-0 lg:py-2.5 ${
+              className={`flex items-center gap-3 border-b-2 px-3 py-3 text-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset lg:rounded-[14px] lg:border-b-0 lg:py-2.5 ${
                 actif ? "border-foreground font-semibold text-foreground lg:bg-muted" : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >

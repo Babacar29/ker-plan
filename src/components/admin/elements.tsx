@@ -8,8 +8,8 @@ export function PageAdmin({ titre, aide, actions, children }: { titre: string; a
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">{titre}</h1>
-          {aide && <p className="mt-1 max-w-prose text-[15px] text-muted-foreground">{aide}</p>}
+          <h1 className="text-[32px] leading-none font-bold tracking-[-0.03em] sm:text-[38px]">{titre}</h1>
+          {aide && <p className="mt-2 max-w-prose text-[15px] text-muted-foreground">{aide}</p>}
         </div>
         {actions}
       </div>

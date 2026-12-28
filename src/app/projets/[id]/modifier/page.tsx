@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { obtenirProjet } from "@/lib/projets";
 import { listerCatalogue } from "@/lib/banque-plans";
@@ -18,12 +16,10 @@ export default async function ModifierProjetPage({ params }: { params: Promise<{
   const [plansDisponibles, catalogues] = await Promise.all([listerCatalogue(), chargerCatalogues()]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8 lg:pb-16">
-      <Link href={`/projets/${projet.id}`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" /> {projet.nom}
-      </Link>
-      <h1 className="mb-8 text-[28px] font-semibold tracking-tight sm:text-[34px]">Modifier le projet</h1>
-      <NouveauProjetForm projetExistant={projet} plansDisponibles={plansDisponibles} catalogues={catalogues} />
+    <main className="fond-herbe flex-1">
+      <div className="mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-6 lg:py-4 lg:pr-4">
+        <NouveauProjetForm projetExistant={projet} plansDisponibles={plansDisponibles} catalogues={catalogues} />
+      </div>
     </main>
   );
 }

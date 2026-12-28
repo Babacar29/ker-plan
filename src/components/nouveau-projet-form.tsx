@@ -2,10 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { creerProjetAction, modifierProjetAction } from "@/app/actions";
 import { PleinEcran } from "@/components/plein-ecran";
-import { echelleCommune, VignettePlan } from "@/components/plan-vectoriel/vignette-plan";
 import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
 import { Button } from "@/components/ui/button";
 import { Choix } from "@/components/ui/choix";
@@ -14,7 +13,8 @@ import { Label } from "@/components/ui/label";
 import type { Projet } from "@/db/schema";
 import type { PlanCatalogue } from "@/lib/banque-plans";
 import { calculerCout, type Catalogues } from "@/lib/cost-engine";
-import { BRIQUES, formaterFcfa, formaterM2, libelleChambres, nombre, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
+import { BRIQUES, CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, nombre, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
+import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import type { CreationProjet } from "@/lib/projets";
@@ -32,10 +32,7 @@ type Etat = {
 const ETAT_INITIAL: Etat = {
   nom: "",
   surfaceTerrainM2: "",
-  typeStructure: "parpaing",
-  typeToiture: "dalle_beton",
-  standing: "moyen",
-  modeBriques: "usine",
+  ...CHOIX_DEFAUT,
   planReferenceId: null,
 };
 
@@ -52,7 +49,7 @@ function etatDepuisProjet(projet: Projet): Etat {
 }
 
 /** Un plan proposé. `id` null : la copie gardée par le projet, retirée du catalogue. */
-type PlanPropose = { id: number | null; titre: string; plan: PlanVectoriel };
+type PlanPropose = { id: number | null; titre: string; plan: PlanVectoriel; url: string };
 
 export function NouveauProjetForm({
   projetExistant,
@@ -69,6 +66,7 @@ export function NouveauProjetForm({
     projetExistant ? etatDepuisProjet(projetExistant) : { ...ETAT_INITIAL, planReferenceId: planInitialId }
   );
   const [chambresMin, setChambresMin] = useState(0);
+  const retour = projetExistant ? { href: `/projets/${projetExistant.id}`, libelle: projetExistant.nom } : { href: "/", libelle: "Tes maisons" };
   const [erreur, setErreur] = useState<string | null>(null);
   const [indexApercu, setIndexApercu] = useState<number | null>(null);
   const [enCours, demarrerTransition] = useTransition();
@@ -78,17 +76,15 @@ export function NouveauProjetForm({
     setErreur(null);
   }
 
-  // Plan du projet retiré du catalogue depuis : le projet en a gardé une copie.
-  const planGarde =
-    projetExistant?.planReferenceId === null && estPlanVectoriel(projetExistant.planGenere) ? projetExistant.planGenere : null;
   const mesures = useMemo(() => {
+    // Plan du projet retiré du catalogue depuis : le projet en a gardé une copie.
+    const garde = projetExistant?.planReferenceId === null ? projetExistant : null;
     const tous: PlanPropose[] = [
-      ...(planGarde ? [{ id: null, titre: "Plan actuel", plan: planGarde }] : []),
-      ...plansDisponibles.map((p) => ({ id: p.id, titre: p.nom, plan: p.plan })),
+      ...(garde && estPlanVectoriel(garde.planGenere) ? [{ id: null, titre: "Plan actuel", plan: garde.planGenere, url: urlMaquetteProjet(garde) }] : []),
+      ...plansDisponibles.map((p) => ({ id: p.id, titre: p.nom, plan: p.plan, url: urlMaquettePlan(p.id) })),
     ];
     return tous.map((p) => ({ ...p, metre: calculerMetre(p.plan), resume: resumerPlan(p.plan) }));
-  }, [planGarde, plansDisponibles]);
-  const echelle = useMemo(() => echelleCommune(mesures.map((p) => p.plan)), [mesures]);
+  }, [projetExistant, plansDisponibles]);
 
   const nbChambres = [...new Set(mesures.map((p) => p.resume.nbChambres))].sort((a, b) => a - b);
   // Le plan choisi reste visible même si le filtre l'écarte.
@@ -130,90 +126,94 @@ export function NouveauProjetForm({
   }
 
   return (
-    <form onSubmit={soumettre} noValidate className="lg:grid lg:grid-cols-[1fr_320px] lg:gap-12">
-      <div className="space-y-12">
-        <section aria-labelledby="titre-plan">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 id="titre-plan" className="text-[21px] font-semibold tracking-tight">Le plan</h2>
-            {nbChambres.length > 1 && (
-              <div role="group" aria-label="Filtrer par nombre de chambres" className="flex flex-wrap gap-1">
-                {[0, ...nbChambres.slice(1)].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={chambresMin === n}
-                    onClick={() => setChambresMin(n)}
-                    className={`h-9 rounded-full px-3.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
-                      chambresMin === n ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {n === 0 ? "Tous" : `${libelleChambres(n)} et +`}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {choix.length === 0 && (
-            <p className="text-muted-foreground">
-              Aucun plan validé pour l&apos;instant.{" "}
-              <Link href="/banque-plans" className="text-primary hover:underline">Ouvrir le catalogue</Link>
-            </p>
-          )}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
-            {choix.map((p, i) => {
-              const actif = p.id === etat.planReferenceId;
-              return (
+    <form onSubmit={soumettre} noValidate className="lg:flex lg:gap-8">
+      <section aria-labelledby="titre-plan" className="min-w-0 flex-1 lg:pb-10">
+        <Link href={retour.href} className="-ml-1 inline-flex items-center gap-1 rounded-md pr-2 text-[15px] font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-primary lg:mt-3">
+          <ChevronLeft className="size-4.5" aria-hidden="true" /> {retour.libelle}
+        </Link>
+        <h1 className="mt-2 mb-6 text-[36px] leading-none font-bold tracking-[-0.035em] sm:text-[46px]">{projetExistant ? "Modifier le projet" : "Nouvelle maison"}</h1>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titre-plan" className="text-[21px] font-semibold tracking-tight">Choisis ta maison</h2>
+          {nbChambres.length > 1 && (
+            <div role="group" aria-label="Filtrer par nombre de chambres" className="flex flex-wrap gap-1 rounded-[14px] bg-background p-1">
+              {[0, ...nbChambres.slice(1)].map((n) => (
                 <button
-                  key={p.id ?? "actuel"}
+                  key={n}
                   type="button"
-                  data-plan
-                  aria-pressed={actif}
-                  onClick={() => setIndexApercu(i)}
-                  className="group flex flex-col rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  aria-pressed={chambresMin === n}
+                  onClick={() => setChambresMin(n)}
+                  className={`h-10 rounded-[10px] px-3.5 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                    chambresMin === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <span className={`block aspect-[4/3] w-full overflow-hidden rounded-lg ring-inset ${actif ? "bg-primary/5 ring-2 ring-primary" : "bg-muted group-hover:bg-[#ebebee]"}`}>
-                    <VignettePlan plan={p.plan} echelle={echelle} cote={false} />
-                  </span>
-                  <span className={`mt-2 text-[15px] leading-snug font-semibold ${actif ? "text-primary" : ""}`}>{p.titre}</span>
-                  <span className="text-[13px] text-muted-foreground">
-                    {formaterM2(p.resume.empriseM2)}, {libelleChambres(p.resume.nbChambres)}
-                  </span>
-                  <span className="mt-1 text-sm tabular-nums">{formaterFcfa(cout(p).totalFcfa)}</span>
+                  {n === 0 ? "Toutes" : `${libelleChambres(n)} et +`}
                 </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section aria-labelledby="titre-projet">
-          <h2 id="titre-projet" className="mb-4 text-[21px] font-semibold tracking-tight">Le projet</h2>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="nom" className="mb-2">Nom</Label>
-              <Input id="nom" placeholder="Ma maison à Thiès" value={etat.nom} onChange={(e) => majChamp("nom", e.target.value)} />
+              ))}
             </div>
-            <div>
-              <Label htmlFor="terrain" className="mb-2">Surface du terrain (m²)</Label>
-              <Input
-                id="terrain"
-                type="number"
-                inputMode="decimal"
-                min={1}
-                aria-invalid={terrainTropPetit || undefined}
-                aria-describedby="aide-terrain"
-                value={etat.surfaceTerrainM2}
-                onChange={(e) => majChamp("surfaceTerrainM2", e.target.value)}
-              />
-              <p id="aide-terrain" className={`mt-2 text-[13px] ${terrainTropPetit ? "text-destructive" : "text-muted-foreground"}`}>
-                {choisi &&
-                  `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
-              </p>
-            </div>
-          </div>
-        </section>
+          )}
+        </div>
+        {choix.length === 0 && (
+          <p>
+            Aucun plan validé pour l&apos;instant.{" "}
+            <Link href="/banque-plans" className="font-semibold underline">Ouvrir le catalogue</Link>
+          </p>
+        )}
+        <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2">
+          {choix.map((p, i) => {
+            const actif = p.id === etat.planReferenceId;
+            return (
+              <button
+                key={p.id ?? "actuel"}
+                type="button"
+                data-plan
+                aria-pressed={actif}
+                onClick={() => setIndexApercu(i)}
+                className="group relative block rounded-[22px] text-left outline-none focus-visible:ring-3 focus-visible:ring-primary"
+              >
+                <span className="flex aspect-[4/3]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- dessin vectoriel calculé par l'app */}
+                  <img src={p.url} alt="" loading="lazy" className="h-full w-full object-contain transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:group-hover:-translate-y-1.5" />
+                </span>
+                <span className={`relative -mt-7 block w-fit max-w-full rounded-[18px] px-4 py-3 transition-colors ${actif ? "bg-primary text-primary-foreground" : "bg-background"}`}>
+                  <span className="flex items-center gap-1.5 text-[17px] leading-snug font-semibold tracking-tight">
+                    {actif && <Check className="size-4.5 shrink-0" aria-hidden="true" />}
+                    <span className="truncate">{p.titre}</span>
+                  </span>
+                  <span className={`block text-sm ${actif ? "" : "text-muted-foreground"}`}>
+                    {formaterM2(p.resume.empriseM2)} au sol, {libelleChambres(p.resume.nbChambres)}
+                  </span>
+                  <span className="mt-0.5 block text-[21px] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">{formaterFcfa(cout(p).totalFcfa)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-        <section aria-labelledby="titre-construction" className="space-y-6">
-          <h2 id="titre-construction" className="text-[21px] font-semibold tracking-tight">La construction</h2>
+      {/* Grand écran : la feuille reste en vue. Téléphone : seuls le prix et le bouton restent, au-dessus du menu. */}
+      <div className="max-lg:contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[380px] lg:shrink-0 lg:flex-col lg:self-start lg:overflow-hidden lg:rounded-[22px] lg:bg-background xl:w-[410px]">
+        <div className="space-y-6 bg-background p-5 max-lg:mt-10 max-lg:rounded-[22px] sm:p-6 ascenseur-fin lg:min-h-0 lg:overflow-y-auto">
+          <div>
+            <Label htmlFor="nom" className="mb-2">Nom du projet</Label>
+            <Input id="nom" placeholder="Ma maison à Thiès" value={etat.nom} onChange={(e) => majChamp("nom", e.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="terrain" className="mb-2">Surface du terrain (m²)</Label>
+            <Input
+              id="terrain"
+              type="number"
+              inputMode="decimal"
+              min={1}
+              aria-invalid={terrainTropPetit || undefined}
+              aria-describedby="aide-terrain"
+              value={etat.surfaceTerrainM2}
+              onChange={(e) => majChamp("surfaceTerrainM2", e.target.value)}
+            />
+            <p id="aide-terrain" className={`mt-2 text-[13px] ${terrainTropPetit ? "text-destructive" : "text-muted-foreground"}`}>
+              {choisi &&
+                `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
+            </p>
+          </div>
           <Choix
             nom="toiture"
             legende="Toiture"
@@ -232,36 +232,23 @@ export function NouveauProjetForm({
             onChange={(v) => majChamp("standing", v)}
             aide="La structure et les finitions sont notées sur le projet, sans changer le prix pour l'instant."
           />
-        </section>
-      </div>
-
-      {/* Sur téléphone, le prix et le bouton restent à portée de pouce, en bas de l'écran. */}
-      <aside className="sticky bottom-0 z-10 -mx-4 mt-10 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:top-24 lg:bottom-auto lg:mx-0 lg:mt-0 lg:self-start lg:border-t-0 lg:p-0">
-        <div className="flex items-center justify-between gap-4 lg:block">
-          <div aria-live="polite">
-            <p className="text-[13px] text-muted-foreground lg:text-sm">Coût estimé</p>
-            <p className="text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums lg:mt-1 lg:text-[34px] lg:leading-tight">
-              {estimation ? formaterFcfa(estimation.totalFcfa) : <span className="text-muted-foreground">Choisis un plan</span>}
-            </p>
-          </div>
-          {estimation && (
-            <dl className="mt-5 hidden space-y-2 border-t border-border pt-4 text-sm lg:block">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Matériaux</dt>
-                <dd className="tabular-nums">{formaterFcfa(estimation.totalMateriauxFcfa)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Main d&apos;œuvre</dt>
-                <dd className="tabular-nums">{formaterFcfa(estimation.totalMainOeuvreFcfa)}</dd>
-              </div>
-            </dl>
-          )}
-          <Button type="submit" size="lg" className="max-lg:h-11 max-lg:px-5 lg:mt-6 lg:w-full" disabled={enCours || terrainTropPetit}>
-            {enCours ? "Enregistrement…" : projetExistant ? "Enregistrer" : "Créer le projet"}
-          </Button>
         </div>
-        {erreur && <p role="alert" className="mt-3 text-sm text-destructive">{erreur}</p>}
-      </aside>
+
+        <div className="sticky bottom-(--bas) z-10 -mx-4 mt-6 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:py-5">
+          <div className="flex items-center justify-between gap-4 lg:block">
+            <div aria-live="polite">
+              <p className="text-sm text-muted-foreground">Coût estimé</p>
+              <p className="text-xl font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums lg:text-[34px] lg:leading-tight">
+                {estimation ? formaterFcfa(estimation.totalFcfa) : <span className="text-muted-foreground lg:text-[24px]">Choisis une maison</span>}
+              </p>
+            </div>
+            <Button type="submit" size="lg" className="max-lg:px-5 lg:mt-4 lg:w-full" disabled={enCours || terrainTropPetit}>
+              {enCours ? "Enregistrement…" : projetExistant ? "Enregistrer" : "Créer le projet"}
+            </Button>
+          </div>
+          {erreur && <p role="alert" className="mt-3 text-sm text-destructive">{erreur}</p>}
+        </div>
+      </div>
 
       {apercu && indexApercu !== null && (
         <PleinEcran
@@ -285,7 +272,7 @@ export function NouveauProjetForm({
             </>
           }
         >
-          <VisionneusePlan key={apercu.id ?? "actuel"} plan={apercu.plan} vueInitiale="2d" fondInitial={false} remplir />
+          <VisionneusePlan key={apercu.id ?? "actuel"} plan={apercu.plan} vueInitiale="2d" fondInitial={false} />
         </PleinEcran>
       )}
     </form>

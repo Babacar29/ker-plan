@@ -47,6 +47,11 @@ export async function obtenirPlanReference(id: number): Promise<PlanReference | 
   return plan ?? null;
 }
 
+/** Un client ne voit que les plans validés ; un admin voit aussi les brouillons et les anciennes images. */
+export function planVisible(ligne: Pick<PlanReference, "statut" | "planVectoriel">, admin: boolean): boolean {
+  return admin || (ligne.statut === "valide" && ligne.planVectoriel !== null);
+}
+
 /** Un ancien plan, sans plan vectoriel, ne peut pas être validé. */
 export async function validerPlanReference(id: number): Promise<void> {
   await db

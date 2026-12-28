@@ -1,15 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import { Entete } from "@/components/entete";
+import { Hanken_Grotesk } from "next/font/google";
+import { Menu } from "@/components/menu";
 import { getSession } from "@/lib/auth";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "600", "700"],
-});
+const police = Hanken_Grotesk({ variable: "--font-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Kër Plan",
@@ -17,19 +13,19 @@ export const metadata: Metadata = {
 };
 
 /** Affiche seulement le lien Admin : l'accès, lui, se vérifie dans chaque page. */
-async function EnteteSession() {
+async function MenuSession() {
   const session = await getSession();
-  return <Entete admin={session?.user.role === "admin"} />;
+  return <Menu admin={session?.user.role === "admin"} />;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${inter.variable} h-full antialiased`}>
+    <html lang="fr" className={`${police.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
-        <Suspense fallback={<div className="h-14" />}>
-          <EnteteSession />
+        <Suspense>
+          <MenuSession />
         </Suspense>
-        {children}
+        <div className="flex flex-1 flex-col pb-(--bas) pl-(--cote)">{children}</div>
       </body>
     </html>
   );

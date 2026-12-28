@@ -35,7 +35,7 @@ export function creerMateriaux() {
     bois: std("#8A5A35", 0.65),
     plinthe: std("#B9AD9A", 0.7),
     metal: std("#9AA4AE", 0.5, { metalness: 0.3 }),
-    terrain: std("#E3D3B3", 1),
+    terrain: std("#5E9440", 1),
     sols,
   };
 }
@@ -338,7 +338,7 @@ export function Vue3D({ plan, indexNiveau, mode }: { plan: PlanVectoriel; indexN
       dpr={[1, 2]}
       camera={{ position: [taille * 1.25, taille * 0.95 + sommet, taille * 1.6], fov: 35, near: 0.1, far: taille * 20 }}
     >
-      <color attach="background" args={["#EEF1F4"]} />
+      <color attach="background" args={["#DCE8F2"]} />
       <hemisphereLight args={["#F4F7FF", "#BFA985", 0.55]} />
       <directionalLight
         castShadow
@@ -370,7 +370,7 @@ export function Vue3D({ plan, indexNiveau, mode }: { plan: PlanVectoriel; indexN
         ))}
       </group>
       <mesh rotation-x={-Math.PI / 2} position={[0, -SOUBASSEMENT_M, 0]} material={m.terrain} receiveShadow>
-        <planeGeometry args={[taille * 8, taille * 8]} />
+        <circleGeometry args={[taille * 14, 64]} />
       </mesh>
       <OrbitControls makeDefault target={[0, mode === "coupe" ? 1 : sommet / 2, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={taille * 6} />
     </Canvas>

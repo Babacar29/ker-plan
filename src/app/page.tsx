@@ -4,12 +4,12 @@ import { Plus } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { listerCatalogue } from "@/lib/banque-plans";
 import { calculerCout } from "@/lib/cost-engine";
-import { formaterFcfa, formaterM2, libelleChambres, libelleNiveaux } from "@/lib/format";
+import { CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres } from "@/lib/format";
+import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
 import { chargerCatalogues } from "@/lib/params";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { listerProjets } from "@/lib/projets";
-import { TuilePlan } from "@/components/plan-vectoriel/tuile-plan";
-import { echelleCommune } from "@/components/plan-vectoriel/vignette-plan";
+import { Lot, Lotissement, LotVide } from "@/components/lot";
 import { Button } from "@/components/ui/button";
 
 export default async function AccueilPage() {
@@ -17,76 +17,46 @@ export default async function AccueilPage() {
   if (!session) redirect("/login");
 
   const [projets, catalogues] = await Promise.all([listerProjets(session.user.id), chargerCatalogues()]);
-  if (projets.length === 0) return <PremierProjet admin={session.user.role === "admin"} />;
 
-  const fiches = projets.map((projet) => {
-    const plan = estPlanVectoriel(projet.planGenere) ? projet.planGenere : null;
-    return { projet, plan, cout: plan && calculerCout(projet, catalogues, calculerMetre(plan)).totalFcfa };
-  });
-  const echelle = echelleCommune(fiches.flatMap((f) => f.plan ?? []));
-
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">Tes projets</h1>
-        <Button nativeButton={false} render={<Link href="/nouveau"><Plus /> Nouveau projet</Link>} />
-      </div>
-      <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-        {fiches.map(({ projet, plan, cout }) => (
-          <li key={projet.id}>
-            <TuilePlan
-              href={`/projets/${projet.id}`}
-              plan={plan}
-              echelle={echelle}
-              absent="Plan à choisir"
-              titre={projet.nom}
-              detail={
-                plan
-                  ? `${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resumerPlan(plan).nbChambres)}, ${libelleNiveaux(projet.nbNiveaux).toLowerCase().replace("r+", "R+")}`
-                  : "Ancien projet, sans plan mesuré"
-              }
-            >
-              {cout !== null && <p className="mt-2 text-[17px] font-semibold tabular-nums">{formaterFcfa(cout)}</p>}
-            </TuilePlan>
-          </li>
+  // Aucun projet : on part directement d'une maison du catalogue.
+  if (projets.length === 0) {
+    const catalogue = await listerCatalogue();
+    const vide = session.user.role === "admin" ? "Le catalogue est vide. Importe un plan tracé, puis valide-le." : "Les premières maisons arrivent bientôt.";
+    return (
+      <Lotissement titre="Choisis ta future maison" aide={catalogue.length > 0 ? "Son prix se calcule tout de suite, matériaux et main d'œuvre compris." : vide}>
+        {catalogue.map((p) => (
+          <Lot
+            key={p.id}
+            href={`/nouveau?plan=${p.id}`}
+            url={urlMaquettePlan(p.id)}
+            titre={p.nom}
+            detail={`${formaterM2(p.resume.empriseM2)} au sol, ${libelleChambres(p.resume.nbChambres)}`}
+            prix={formaterFcfa(calculerCout(CHOIX_DEFAUT, catalogues, calculerMetre(p.plan)).totalFcfa)}
+          />
         ))}
-      </ul>
-    </main>
-  );
-}
-
-/** Aucun projet : on part directement d'un plan du catalogue. */
-async function PremierProjet({ admin }: { admin: boolean }) {
-  const catalogue = await listerCatalogue();
-  const echelle = echelleCommune(catalogue.map((p) => p.plan));
+      </Lotissement>
+    );
+  }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <h1 className="text-[28px] font-semibold tracking-tight text-balance sm:text-[34px]">Choisis le plan de ta future maison</h1>
-      <p className="mt-2 mb-8 max-w-prose text-[17px] text-muted-foreground">
-        {catalogue.length > 0
-          ? "Son prix se calcule tout de suite, matériaux et main d'œuvre compris."
-          : admin
-            ? "Le catalogue est vide. Importe un plan tracé, puis valide-le pour créer ton premier projet."
-            : "Les premiers plans arrivent bientôt."}
-      </p>
-      {catalogue.length === 0 ? (
-        admin && <Button nativeButton={false} render={<Link href="/banque-plans">Ouvrir le catalogue</Link>} />
-      ) : (
-        <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {catalogue.map((p) => (
-            <li key={p.id}>
-              <TuilePlan
-                href={`/nouveau?plan=${p.id}`}
-                plan={p.plan}
-                echelle={echelle}
-                titre={p.nom}
-                detail={`${formaterM2(p.resume.empriseM2)} au sol, ${libelleChambres(p.resume.nbChambres)}`}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <Lotissement
+      titre="Tes maisons"
+      actions={<Button size="lg" nativeButton={false} render={<Link href="/nouveau"><Plus className="size-5" /> Nouvelle maison</Link>} />}
+    >
+      {projets.map((projet) => {
+        const plan = estPlanVectoriel(projet.planGenere) ? projet.planGenere : null;
+        return (
+          <Lot
+            key={projet.id}
+            href={`/projets/${projet.id}`}
+            url={plan && urlMaquetteProjet(projet)}
+            titre={projet.nom}
+            detail={plan ? `${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resumerPlan(plan).nbChambres)}` : "Ancien projet, plan à choisir"}
+            prix={plan ? formaterFcfa(calculerCout(projet, catalogues, calculerMetre(plan)).totalFcfa) : undefined}
+          />
+        );
+      })}
+      <LotVide href="/nouveau" titre="Terrain libre" />
+    </Lotissement>
   );
 }

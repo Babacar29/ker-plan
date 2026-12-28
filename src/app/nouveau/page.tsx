@@ -12,9 +12,10 @@ export default async function NouveauProjetPage({ searchParams }: { searchParams
   const planInitialId = plansDisponibles.find((p) => p.id === Number(plan))?.id ?? null;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12 lg:pb-16">
-      <h1 className="mb-8 text-[28px] font-semibold tracking-tight sm:text-[34px]">Nouveau projet</h1>
-      <NouveauProjetForm plansDisponibles={plansDisponibles} catalogues={catalogues} planInitialId={planInitialId} />
+    <main className="fond-herbe flex-1">
+      <div className="mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-6 lg:py-4 lg:pr-4">
+        <NouveauProjetForm plansDisponibles={plansDisponibles} catalogues={catalogues} planInitialId={planInitialId} />
+      </div>
     </main>
   );
 }

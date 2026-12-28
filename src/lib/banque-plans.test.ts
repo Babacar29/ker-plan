@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { plansReference } from "@/db/schema";
 import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
 import { EXEMPLE_VILLA_OPENPLAN3D } from "@/lib/plan-vectoriel/exemple-villa";
-import { creerPlanReference, listerCatalogue, nomPlanReference, obtenirPlanReference, renommerPlanReference, validerPlanReference } from "./banque-plans";
+import { creerPlanReference, listerCatalogue, nomPlanReference, obtenirPlanReference, planVisible, renommerPlanReference, validerPlanReference } from "./banque-plans";
 
 const { plan } = importerOpenPlan3D(EXEMPLE_VILLA_OPENPLAN3D);
 const crees: number[] = [];
@@ -71,5 +71,17 @@ describe("catalogue de plans", () => {
   it("retourne null pour un identifiant absent ou invalide", async () => {
     expect(await obtenirPlanReference(999999999)).toBeNull();
     expect(await obtenirPlanReference(Number.NaN)).toBeNull();
+  });
+});
+
+describe("planVisible", () => {
+  it("cache au client les brouillons et les anciennes images, pas à l'admin", () => {
+    const lignes = [
+      { statut: "valide", planVectoriel: plan },
+      { statut: "brouillon", planVectoriel: plan },
+      { statut: "valide", planVectoriel: null },
+    ] as const;
+    expect(lignes.map((l) => planVisible(l, false))).toEqual([true, false, false]);
+    expect(lignes.map((l) => planVisible(l, true))).toEqual([true, true, true]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { libelleChambres, libelleNiveaux, quantite } from "./format";
+import { formaterFcfa, libelleChambres, libelleNiveaux, quantite } from "./format";
 
 describe("textes affichés", () => {
   it("accorde les unités en toutes lettres, pas les symboles", () => {
@@ -13,5 +13,11 @@ describe("textes affichés", () => {
   it("nomme les niveaux et les chambres", () => {
     expect([1, 2, 3].map(libelleNiveaux)).toEqual(["Plain-pied", "R+1", "R+2"]);
     expect([0, 1, 2].map(libelleChambres)).toEqual(["Sans chambre", "1 chambre", "2 chambres"]);
+  });
+});
+
+describe("formaterFcfa", () => {
+  it("sépare les milliers, sans jamais couper le prix en fin de ligne", () => {
+    expect(formaterFcfa(14_639_387.4)).toBe("14\u00a0639\u00a0387\u00a0FCFA");
   });
 });
