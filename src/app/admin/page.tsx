@@ -18,7 +18,7 @@ export default async function AdminPage() {
 
   return (
     <PageAdmin titre="Vue d'ensemble">
-      <dl className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
         {chiffres.map((x) => (
           <div key={x.libelle} className="flex flex-col border-t border-border pt-4">
             <dt className="text-sm text-muted-foreground">{x.href ? <Link href={x.href} className="hover:underline">{x.libelle}</Link> : x.libelle}</dt>

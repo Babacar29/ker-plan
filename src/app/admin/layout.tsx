@@ -8,9 +8,10 @@ export const metadata: Metadata = { title: "Admin | Kër Plan", robots: { index:
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   await exigerAdmin();
   return (
-    <>
+    // Grand écran : la marge de droite égale au menu garde le contenu centré, sous l'en-tête.
+    <div className="w-full flex-1 lg:flex min-[1600px]:pr-56">
       <NavAdmin />
-      {children}
-    </>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }

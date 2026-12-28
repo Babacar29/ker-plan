@@ -41,7 +41,7 @@ export default async function ClientPage({ params }: PageProps<"/admin/clients/[
         Inscrit le {formaterDate(compte.createdAt)}, dernière connexion : {dateOuTiret(compte.derniereConnexionLe).toLowerCase()}
       </p>
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_320px]">
+      <div className="mt-10 grid gap-12 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-12">
           <section>
             <h2 className="text-[21px] font-semibold tracking-tight">Formule</h2>
