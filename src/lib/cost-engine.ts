@@ -1,4 +1,5 @@
 import type { Materiau, MainOeuvre, RatioConstruction, Projet } from "@/db/schema";
+import type { Metre } from "@/lib/plan-vectoriel/metre";
 
 export type LigneCout = {
   cle: string;
@@ -17,51 +18,60 @@ export type EstimationCout = {
   totalFcfa: number;
 };
 
-type Catalogues = {
+export type Catalogues = {
   materiaux: Materiau[];
   mainOeuvre: MainOeuvre[];
   ratios: RatioConstruction[];
 };
 
 /**
- * Calcule un métré approximatif (ratios ajustables, pas de plan détaillé
- * pièce par pièce) puis applique les prix courants des catalogues. Ne lit
- * jamais un coût stocké : toujours recalculé à partir des paramètres actuels
+ * Applique les prix courants des catalogues aux quantités du projet. Les
+ * surfaces sont mesurées sur le plan vectoriel (`metre`) ; seuls les ratios de
+ * matériaux par m² ou m³ restent des réglages. Ne lit jamais un coût stocké : toujours recalculé
  * pour qu'un changement de prix se répercute instantanément sur tous les projets.
  */
-export function calculerCout(projet: Projet, catalogues: Catalogues): EstimationCout {
+export function calculerCout(projet: Pick<Projet, "typeToiture" | "modeBriques">, catalogues: Catalogues, metre: Metre): EstimationCout {
   const prix = indexer(catalogues.materiaux, (m) => m.cle, (m) => Number(m.prixUnitaireFcfa));
   const ratio = indexer(catalogues.ratios, (r) => r.cle, (r) => Number(r.valeur));
   const libelleMateriau = indexer(catalogues.materiaux, (m) => m.cle, (m) => m.libelle);
   const uniteMateriau = indexer(catalogues.materiaux, (m) => m.cle, (m) => m.unite);
 
-  const surfaceEmpriseM2 = Number(projet.surfaceBatieM2);
-  const nbNiveaux = projet.nbNiveaux;
-  const surfaceHabitableTotaleM2 = surfaceEmpriseM2 * nbNiveaux;
+  const { surfaceConstruiteM2, surfaceToitureM2, surfaceMursM2, surfaceSolsM2 } = metre;
 
-  const hauteurMurM = ratio("hauteur_mur_standard_m") ?? 3;
-  const mlMurParM2 = ratio("ratio_mur_perimetre_par_m2_batie") ?? 0.9;
-  const surfaceMurTotaleM2 = mlMurParM2 * surfaceEmpriseM2 * nbNiveaux * hauteurMurM;
-
+  // Béton, par ouvrage : chacun a son propre ferraillage.
   const epaisseurDalleM = ratio("epaisseur_dalle_m") ?? 0.12;
-  const nbDalles = nbNiveaux + (projet.typeToiture === "dalle_beton" ? 1 : 0);
-  const volumeBetonM3 = surfaceEmpriseM2 * epaisseurDalleM * nbDalles;
+  const dallesHautesM2 =
+    surfaceConstruiteM2 - metre.surfaceDallageM2 + (projet.typeToiture === "dalle_beton" ? surfaceToitureM2 : 0);
+  const betonDallageM3 = metre.surfaceDallageM2 * epaisseurDalleM;
+  const betonDallesM3 = dallesHautesM2 * epaisseurDalleM;
+  const betonSemellesM3 = metre.longueurFondationsM * (ratio("beton_semelle_m3_par_ml") ?? 0.1);
+  const betonOssatureM3 = surfaceConstruiteM2 * (ratio("beton_ossature_m3_par_m2") ?? 0.05);
+  const volumeBetonM3 = betonDallageM3 + betonDallesM3 + betonSemellesM3 + betonOssatureM3;
 
-  const briquesParM2Mur = ratio("briques_par_m2_mur") ?? 60;
-  const nbBriques = surfaceMurTotaleM2 * briquesParM2Mur;
+  // Le dallage coulé sur le sol n'est pas porteur : pas de fer compté.
+  const ferKg =
+    betonDallesM3 * (ratio("fer_dalle_kg_par_m3") ?? 80) +
+    betonSemellesM3 * (ratio("fer_semelle_kg_par_m3") ?? 45) +
+    betonOssatureM3 * (ratio("fer_ossature_kg_par_m3") ?? 120);
+
+  const surfaceSoubassementM2 = metre.longueurFondationsM * (ratio("hauteur_soubassement_m") ?? 0.6);
+  const briquesParM2Mur = ratio("briques_par_m2_mur") ?? 12.5;
+  const surfaceMaconnerieM2 = surfaceMursM2 + surfaceSoubassementM2;
+  const nbBriques = surfaceMaconnerieM2 * briquesParM2Mur;
 
   const sacsCimentBase = volumeBetonM3 * (ratio("sacs_ciment_par_m3_beton") ?? 7);
   const majorationJoints = ratio("majoration_sacs_ciment_joints_murs") ?? 0.2;
   const sacsCiment = sacsCimentBase * (1 + majorationJoints);
 
-  const litresPeinture = surfaceMurTotaleM2 * (ratio("litres_peinture_par_m2_mur") ?? 0.3);
-  const surfaceCarrelageM2 = surfaceHabitableTotaleM2;
+  const litresPeinture = surfaceMursM2 * (ratio("litres_peinture_par_m2_mur") ?? 0.3);
 
   const postesMateriaux: LigneCout[] = [];
 
   postesMateriaux.push(
     ligne("ciment_sac_50kg", libelleMateriau, uniteMateriau, prix, sacsCiment)
   );
+
+  postesMateriaux.push(ligne("fer_a_beton_kg", libelleMateriau, uniteMateriau, prix, ferKg));
 
   if (projet.modeBriques === "usine") {
     postesMateriaux.push(ligne("brique_parpaing_usine", libelleMateriau, uniteMateriau, prix, nbBriques));
@@ -71,18 +81,22 @@ export function calculerCout(projet: Projet, catalogues: Catalogues): Estimation
 
   postesMateriaux.push(ligne("sable_m3", libelleMateriau, uniteMateriau, prix, volumeBetonM3 * 0.5));
   postesMateriaux.push(ligne("gravier_m3", libelleMateriau, uniteMateriau, prix, volumeBetonM3 * 0.8));
-  postesMateriaux.push(ligne("carrelage_m2_moyen", libelleMateriau, uniteMateriau, prix, surfaceCarrelageM2));
+  postesMateriaux.push(ligne("carrelage_m2_moyen", libelleMateriau, uniteMateriau, prix, surfaceSolsM2));
   postesMateriaux.push(ligne("peinture_litre", libelleMateriau, uniteMateriau, prix, litresPeinture));
+
+  postesMateriaux.push(ligne("porte_interieure", libelleMateriau, uniteMateriau, prix, metre.portesInterieures));
+  postesMateriaux.push(ligne("porte_exterieure", libelleMateriau, uniteMateriau, prix, metre.portesExterieures));
+  postesMateriaux.push(ligne("fenetre_alu_m2", libelleMateriau, uniteMateriau, prix, metre.surfaceVitreeM2));
 
   if (projet.typeToiture === "tole_bac_alu") {
     const surfaceParFeuille = ratio("surface_par_feuille_tole_m2") ?? 3;
-    postesMateriaux.push(ligne("tole_bac_alu_feuille", libelleMateriau, uniteMateriau, prix, surfaceEmpriseM2 / surfaceParFeuille));
+    postesMateriaux.push(ligne("tole_bac_alu_feuille", libelleMateriau, uniteMateriau, prix, surfaceToitureM2 / surfaceParFeuille));
   }
 
   const postesMainOeuvre: LigneCout[] = catalogues.mainOeuvre
     .filter((m) => m.corpsMetier !== "fabrication_briques" || projet.modeBriques === "fabrique")
     .map((m) => {
-      const surfaceApplicable = m.corpsMetier === "fabrication_briques" ? surfaceMurTotaleM2 : surfaceHabitableTotaleM2;
+      const surfaceApplicable = m.corpsMetier === "fabrication_briques" ? surfaceMaconnerieM2 : surfaceConstruiteM2;
       const total = Number(m.forfaitFcfaM2) * surfaceApplicable;
       return {
         cle: m.corpsMetier,
@@ -129,14 +143,14 @@ function ligne(
   };
 }
 
-function libelleCorpsMetier(corpsMetier: string): string {
+export function libelleCorpsMetier(corpsMetier: string): string {
   const noms: Record<string, string> = {
     gros_oeuvre_macon: "Gros œuvre (maçon)",
     electricite: "Électricité",
     plomberie: "Plomberie",
     peinture_finitions: "Peinture & finitions",
     menuiserie: "Menuiserie",
-    fabrication_briques: "Main d'œuvre fabrication briques",
+    fabrication_briques: "Fabrication des briques",
   };
   return noms[corpsMetier] ?? corpsMetier;
 }

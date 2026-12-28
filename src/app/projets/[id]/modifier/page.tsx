@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { obtenirProjet } from "@/lib/projets";
-import { listerPlansReferenceValides } from "@/lib/banque-plans";
+import { listerCatalogue } from "@/lib/banque-plans";
+import { chargerCatalogues } from "@/lib/params";
 import { NouveauProjetForm } from "@/components/nouveau-projet-form";
 
 export default async function ModifierProjetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,18 +13,13 @@ export default async function ModifierProjetPage({ params }: { params: Promise<{
   const projet = await obtenirProjet(Number(id), session.user.id);
   if (!projet) notFound();
 
-  const plansDisponibles = await listerPlansReferenceValides();
+  const [plansDisponibles, catalogues] = await Promise.all([listerCatalogue(), chargerCatalogues()]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-12">
-      <Link
-        href={`/projets/${projet.id}`}
-        className="mb-6 inline-flex items-center gap-2 text-[17px] text-primary transition-colors hover:underline"
-      >
-        <ArrowLeft className="size-4" />
-        Retour au projet
-      </Link>
-      <NouveauProjetForm projetExistant={projet} plansDisponibles={plansDisponibles} />
-    </div>
+    <main className="fond-herbe flex-1">
+      <div className="mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-6 lg:py-4 lg:pr-4">
+        <NouveauProjetForm projetExistant={projet} plansDisponibles={plansDisponibles} catalogues={catalogues} />
+      </div>
+    </main>
   );
 }

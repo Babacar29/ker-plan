@@ -1,70 +1,45 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { creerProjetAction, modifierProjetAction } from "@/app/actions";
+import { PleinEcran } from "@/components/plein-ecran";
+import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Choix } from "@/components/ui/choix";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import type { NouveauProjet, Projet } from "@/db/schema";
-import type { PlanReferenceAvecPieces } from "@/lib/banque-plans";
-import { mapperTypeExtrait } from "@/lib/type-piece-mapping";
+import type { Projet } from "@/db/schema";
+import type { PlanCatalogue } from "@/lib/banque-plans";
+import { calculerCout, type Catalogues } from "@/lib/cost-engine";
+import { BRIQUES, CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, nombre, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
+import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
+import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
+import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
+import type { CreationProjet } from "@/lib/projets";
 
 type Etat = {
   nom: string;
   surfaceTerrainM2: string;
-  surfaceBatieM2: string;
-  nbChambres: string;
-  nbNiveaux: string;
-  nbChambresAvecToiletteInterne: string;
-  toilettesVisiteurs: boolean;
-  nbCouleurs: string;
-  typeStructure: NouveauProjet["typeStructure"];
-  typeToiture: NouveauProjet["typeToiture"];
-  standing: NouveauProjet["standing"];
-  modeBriques: NouveauProjet["modeBriques"];
+  typeStructure: Projet["typeStructure"];
+  typeToiture: Projet["typeToiture"];
+  standing: Projet["standing"];
+  modeBriques: Projet["modeBriques"];
   planReferenceId: number | null;
 };
 
 const ETAT_INITIAL: Etat = {
   nom: "",
   surfaceTerrainM2: "",
-  surfaceBatieM2: "",
-  nbChambres: "3",
-  nbNiveaux: "1",
-  nbChambresAvecToiletteInterne: "0",
-  toilettesVisiteurs: true,
-  nbCouleurs: "1",
-  typeStructure: "parpaing",
-  typeToiture: "dalle_beton",
-  standing: "moyen",
-  modeBriques: "usine",
+  ...CHOIX_DEFAUT,
   planReferenceId: null,
 };
 
 function etatDepuisProjet(projet: Projet): Etat {
-  const reponses = projet.reponsesQuestionnaire as {
-    nbChambres: number;
-    nbChambresAvecToiletteInterne: number;
-    toilettesVisiteurs: boolean;
-    nbCouleurs: number;
-  };
   return {
     nom: projet.nom,
-    surfaceTerrainM2: String(projet.surfaceTerrainM2),
-    surfaceBatieM2: String(projet.surfaceBatieM2),
-    nbChambres: String(reponses.nbChambres),
-    nbNiveaux: String(projet.nbNiveaux),
-    nbChambresAvecToiletteInterne: String(reponses.nbChambresAvecToiletteInterne),
-    toilettesVisiteurs: reponses.toilettesVisiteurs,
-    nbCouleurs: String(reponses.nbCouleurs),
+    surfaceTerrainM2: String(Number(projet.surfaceTerrainM2)),
     typeStructure: projet.typeStructure,
     typeToiture: projet.typeToiture,
     standing: projet.standing,
@@ -73,277 +48,233 @@ function etatDepuisProjet(projet: Projet): Etat {
   };
 }
 
+/** Un plan proposé. `id` null : la copie gardée par le projet, retirée du catalogue. */
+type PlanPropose = { id: number | null; titre: string; plan: PlanVectoriel; url: string };
+
 export function NouveauProjetForm({
   projetExistant,
   plansDisponibles,
+  catalogues,
+  planInitialId = null,
 }: {
   projetExistant?: Projet;
-  plansDisponibles: PlanReferenceAvecPieces[];
+  plansDisponibles: PlanCatalogue[];
+  catalogues: Catalogues;
+  planInitialId?: number | null;
 }) {
   const [etat, setEtat] = useState<Etat>(
-    projetExistant ? etatDepuisProjet(projetExistant) : ETAT_INITIAL
+    projetExistant ? etatDepuisProjet(projetExistant) : { ...ETAT_INITIAL, planReferenceId: planInitialId }
   );
+  const [chambresMin, setChambresMin] = useState(0);
+  const retour = projetExistant ? { href: `/projets/${projetExistant.id}`, libelle: projetExistant.nom } : { href: "/", libelle: "Tes maisons" };
   const [erreur, setErreur] = useState<string | null>(null);
+  const [indexApercu, setIndexApercu] = useState<number | null>(null);
   const [enCours, demarrerTransition] = useTransition();
 
   function majChamp<K extends keyof Etat>(champ: K, valeur: Etat[K]) {
     setEtat((precedent) => ({ ...precedent, [champ]: valeur }));
+    setErreur(null);
   }
 
-  const nbChambresDemande = Number(etat.nbChambres) || 0;
-  const plansCompatibles = plansDisponibles.filter(
-    (p) => p.pieces.filter((piece) => mapperTypeExtrait(piece.typeExtrait) === "chambre").length >= nbChambresDemande
-  );
+  const mesures = useMemo(() => {
+    // Plan du projet retiré du catalogue depuis : le projet en a gardé une copie.
+    const garde = projetExistant?.planReferenceId === null ? projetExistant : null;
+    const tous: PlanPropose[] = [
+      ...(garde && estPlanVectoriel(garde.planGenere) ? [{ id: null, titre: "Plan actuel", plan: garde.planGenere, url: urlMaquetteProjet(garde) }] : []),
+      ...plansDisponibles.map((p) => ({ id: p.id, titre: p.nom, plan: p.plan, url: urlMaquettePlan(p.id) })),
+    ];
+    return tous.map((p) => ({ ...p, metre: calculerMetre(p.plan), resume: resumerPlan(p.plan) }));
+  }, [projetExistant, plansDisponibles]);
 
-  function soumettre() {
-    const surfaceTerrainM2 = Number(etat.surfaceTerrainM2);
-    const surfaceBatieM2 = Number(etat.surfaceBatieM2);
-    const nbChambres = Number(etat.nbChambres);
-    const nbNiveaux = Number(etat.nbNiveaux);
-    const nbChambresAvecToiletteInterne = Number(etat.nbChambresAvecToiletteInterne);
-    const nbCouleurs = Number(etat.nbCouleurs);
+  const nbChambres = [...new Set(mesures.map((p) => p.resume.nbChambres))].sort((a, b) => a - b);
+  // Le plan choisi reste visible même si le filtre l'écarte.
+  const choix = mesures.filter((p) => p.resume.nbChambres >= chambresMin || p.id === etat.planReferenceId);
+  const apercu = indexApercu === null ? undefined : choix[indexApercu];
+  const choisi = mesures.find((p) => p.id === etat.planReferenceId);
+  const cout = (p: (typeof mesures)[number]) => calculerCout(etat, catalogues, p.metre);
+  const estimation = choisi && cout(choisi);
 
-    if (!etat.nom.trim()) return setErreur("Donne un nom à ton projet.");
-    if (!(surfaceTerrainM2 > 0)) return setErreur("Surface du terrain invalide.");
-    if (!(surfaceBatieM2 > 0)) return setErreur("Surface à bâtir invalide.");
-    if (surfaceBatieM2 > surfaceTerrainM2) return setErreur("La surface à bâtir dépasse la surface du terrain.");
-    if (!(nbChambres > 0)) return setErreur("Nombre de chambres invalide.");
-    if (!(nbNiveaux > 0)) return setErreur("Nombre de niveaux invalide.");
-    if (nbChambresAvecToiletteInterne < 0 || nbChambresAvecToiletteInterne > nbChambres) {
-      return setErreur("Nombre de chambres avec toilette interne invalide.");
+  const terrain = Number(etat.surfaceTerrainM2);
+  const occupeM2 = choisi ? choisi.resume.largeurM * choisi.resume.profondeurM : 0;
+  const terrainTropPetit = terrain > 0 && occupeM2 > terrain;
+
+  function choisirApercu() {
+    if (!apercu) return;
+    majChamp("planReferenceId", apercu.id);
+    setIndexApercu(null);
+  }
+
+  function soumettre(e: React.FormEvent) {
+    e.preventDefault();
+    if (!choisi) return setErreur("Choisis un plan.");
+    if (!etat.nom.trim()) {
+      document.getElementById("nom")?.focus();
+      return setErreur("Donne un nom à ton projet.");
     }
-    if (!(nbCouleurs > 0)) return setErreur("Nombre de couleurs invalide.");
+    if (!(terrain > 0)) {
+      document.getElementById("terrain")?.focus();
+      return setErreur("Indique la surface du terrain.");
+    }
 
     setErreur(null);
-    const input = {
-      nom: etat.nom.trim(),
-      surfaceTerrainM2,
-      surfaceBatieM2,
-      typeStructure: etat.typeStructure,
-      nbNiveaux,
-      typeToiture: etat.typeToiture,
-      standing: etat.standing,
-      modeBriques: etat.modeBriques,
-      planReferenceId: etat.planReferenceId,
-      reponsesQuestionnaire: {
-        nbChambres,
-        salonOuvertSurCuisine: false,
-        nbChambresAvecToiletteInterne,
-        toilettesVisiteurs: etat.toilettesVisiteurs,
-        nbCouleurs,
-      },
-    };
-    demarrerTransition(() => {
-      if (projetExistant) {
-        modifierProjetAction(projetExistant.id, input);
-      } else {
-        creerProjetAction(input);
-      }
+    const input: CreationProjet = { ...etat, nom: etat.nom.trim(), surfaceTerrainM2: terrain };
+    demarrerTransition(async () => {
+      const refus = projetExistant ? await modifierProjetAction(projetExistant.id, input) : await creerProjetAction(input);
+      // En cas de succès, l'action redirige et ne renvoie rien.
+      if (refus?.erreur) setErreur(refus.erreur);
     });
   }
 
   return (
-    <Card className="mx-auto w-full max-w-2xl">
-      <CardHeader>
-        <CardTitle>{projetExistant ? "Modifier le projet" : "Nouveau projet"}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="space-y-2">
-          <Label htmlFor="nom">Nom du projet</Label>
-          <Input
-            id="nom"
-            placeholder="Ma maison à Thiès"
-            value={etat.nom}
-            onChange={(e) => majChamp("nom", e.target.value)}
-          />
+    <form onSubmit={soumettre} noValidate className="lg:flex lg:gap-8">
+      <section aria-labelledby="titre-plan" className="min-w-0 flex-1 lg:pb-10">
+        <Link href={retour.href} className="-ml-1 inline-flex items-center gap-1 rounded-md pr-2 text-[15px] font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-primary lg:mt-3">
+          <ChevronLeft className="size-4.5" aria-hidden="true" /> {retour.libelle}
+        </Link>
+        <h1 className="mt-2 mb-6 text-[36px] leading-none font-bold tracking-[-0.035em] sm:text-[46px]">{projetExistant ? "Modifier le projet" : "Nouvelle maison"}</h1>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titre-plan" className="text-[21px] font-semibold tracking-tight">Choisis ta maison</h2>
+          {nbChambres.length > 1 && (
+            <div role="group" aria-label="Filtrer par nombre de chambres" className="flex flex-wrap gap-1 rounded-[14px] bg-background p-1">
+              {[0, ...nbChambres.slice(1)].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={chambresMin === n}
+                  onClick={() => setChambresMin(n)}
+                  className={`h-10 rounded-[10px] px-3.5 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                    chambresMin === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {n === 0 ? "Toutes" : `${libelleChambres(n)} et +`}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+        {choix.length === 0 && (
+          <p>
+            Aucun plan validé pour l&apos;instant.{" "}
+            <Link href="/banque-plans" className="font-semibold underline">Ouvrir le catalogue</Link>
+          </p>
+        )}
+        <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2">
+          {choix.map((p, i) => {
+            const actif = p.id === etat.planReferenceId;
+            return (
+              <button
+                key={p.id ?? "actuel"}
+                type="button"
+                data-plan
+                aria-pressed={actif}
+                onClick={() => setIndexApercu(i)}
+                className="group relative block rounded-[22px] text-left outline-none focus-visible:ring-3 focus-visible:ring-primary"
+              >
+                <span className="flex aspect-[4/3]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- dessin vectoriel calculé par l'app */}
+                  <img src={p.url} alt="" loading="lazy" className="h-full w-full object-contain transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:group-hover:-translate-y-1.5" />
+                </span>
+                <span className={`relative -mt-7 block w-fit max-w-full rounded-[18px] px-4 py-3 transition-colors ${actif ? "bg-primary text-primary-foreground" : "bg-background"}`}>
+                  <span className="flex items-center gap-1.5 text-[17px] leading-snug font-semibold tracking-tight">
+                    {actif && <Check className="size-4.5 shrink-0" aria-hidden="true" />}
+                    <span className="truncate">{p.titre}</span>
+                  </span>
+                  <span className={`block text-sm ${actif ? "" : "text-muted-foreground"}`}>
+                    {formaterM2(p.resume.empriseM2)} au sol, {libelleChambres(p.resume.nbChambres)}
+                  </span>
+                  <span className="mt-0.5 block text-[21px] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">{formaterFcfa(cout(p).totalFcfa)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="terrain">Surface totale du terrain (m²)</Label>
+      {/* Grand écran : la feuille reste en vue. Téléphone : seuls le prix et le bouton restent, au-dessus du menu. */}
+      <div className="max-lg:contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[380px] lg:shrink-0 lg:flex-col lg:self-start lg:overflow-hidden lg:rounded-[22px] lg:bg-background xl:w-[410px]">
+        <div className="space-y-6 bg-background p-5 max-lg:mt-10 max-lg:rounded-[22px] sm:p-6 ascenseur-fin lg:min-h-0 lg:overflow-y-auto">
+          <div>
+            <Label htmlFor="nom" className="mb-2">Nom du projet</Label>
+            <Input id="nom" placeholder="Ma maison à Thiès" value={etat.nom} onChange={(e) => majChamp("nom", e.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="terrain" className="mb-2">Surface du terrain (m²)</Label>
             <Input
               id="terrain"
               type="number"
+              inputMode="decimal"
               min={1}
+              aria-invalid={terrainTropPetit || undefined}
+              aria-describedby="aide-terrain"
               value={etat.surfaceTerrainM2}
               onChange={(e) => majChamp("surfaceTerrainM2", e.target.value)}
             />
+            <p id="aide-terrain" className={`mt-2 text-[13px] ${terrainTropPetit ? "text-destructive" : "text-muted-foreground"}`}>
+              {choisi &&
+                `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
+            </p>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="batie">Surface au sol à bâtir (m²)</Label>
-            <Input
-              id="batie"
-              type="number"
-              min={1}
-              value={etat.surfaceBatieM2}
-              onChange={(e) => majChamp("surfaceBatieM2", e.target.value)}
-            />
-          </div>
+          <Choix
+            nom="toiture"
+            legende="Toiture"
+            options={TOITURES}
+            valeur={etat.typeToiture}
+            onChange={(v) => majChamp("typeToiture", v)}
+            aide={etat.typeToiture === "tuile" ? "Le prix des tuiles et de leur charpente n'est pas encore compté." : undefined}
+          />
+          <Choix nom="briques" legende="Briques" options={BRIQUES} valeur={etat.modeBriques} onChange={(v) => majChamp("modeBriques", v)} />
+          <Choix nom="structure" legende="Structure" options={STRUCTURES} valeur={etat.typeStructure} onChange={(v) => majChamp("typeStructure", v)} />
+          <Choix
+            nom="standing"
+            legende="Finitions"
+            options={STANDINGS}
+            valeur={etat.standing}
+            onChange={(v) => majChamp("standing", v)}
+            aide="La structure et les finitions sont notées sur le projet, sans changer le prix pour l'instant."
+          />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="chambres">Nombre de chambres</Label>
-            <Input
-              id="chambres"
-              type="number"
-              min={1}
-              value={etat.nbChambres}
-              onChange={(e) => majChamp("nbChambres", e.target.value)}
-            />
+        <div className="sticky bottom-(--bas) z-10 -mx-4 mt-6 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:py-5">
+          <div className="flex items-center justify-between gap-4 lg:block">
+            <div aria-live="polite">
+              <p className="text-sm text-muted-foreground">Coût estimé</p>
+              <p className="text-xl font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums lg:text-[34px] lg:leading-tight">
+                {estimation ? formaterFcfa(estimation.totalFcfa) : <span className="text-muted-foreground lg:text-[24px]">Choisis une maison</span>}
+              </p>
+            </div>
+            <Button type="submit" size="lg" className="max-lg:px-5 lg:mt-4 lg:w-full" disabled={enCours || terrainTropPetit}>
+              {enCours ? "Enregistrement…" : projetExistant ? "Enregistrer" : "Créer le projet"}
+            </Button>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="niveaux">Nombre de niveaux (1 = RDC seul)</Label>
-            <Input
-              id="niveaux"
-              type="number"
-              min={1}
-              max={4}
-              value={etat.nbNiveaux}
-              onChange={(e) => majChamp("nbNiveaux", e.target.value)}
-            />
-          </div>
+          {erreur && <p role="alert" className="mt-3 text-sm text-destructive">{erreur}</p>}
         </div>
+      </div>
 
-        <div className="space-y-2">
-          <Label>Plan de référence (optionnel)</Label>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <button
-              type="button"
-              onClick={() => majChamp("planReferenceId", null)}
-              className={`rounded-lg border p-3 text-left text-sm transition-colors ${
-                etat.planReferenceId === null
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:border-primary/50"
-              }`}
-            >
-              <div className="mb-2 flex h-20 items-center justify-center rounded bg-muted text-xs text-muted-foreground">
-                Auto
-              </div>
-              Aucun — génération automatique
-            </button>
-            {plansCompatibles.map(({ plan, pieces }) => (
-              <button
-                key={plan.id}
-                type="button"
-                onClick={() => majChamp("planReferenceId", plan.id)}
-                className={`rounded-lg border p-3 text-left text-sm transition-colors ${
-                  etat.planReferenceId === plan.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-primary/50"
-                }`}
-              >
-                <img
-                  src={plan.imageUrl}
-                  alt={`Plan de référence ${plan.id}`}
-                  className="mb-2 h-20 w-full rounded object-cover"
-                />
-                {Number(plan.empriseM2)} m² · {pieces.length} pièces
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="toilettesInternes">Chambres avec toilette interne</Label>
-            <Input
-              id="toilettesInternes"
-              type="number"
-              min={0}
-              max={Number(etat.nbChambres) || undefined}
-              value={etat.nbChambresAvecToiletteInterne}
-              onChange={(e) => majChamp("nbChambresAvecToiletteInterne", e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Toilettes pour les visiteurs</Label>
-            <Select
-              value={etat.toilettesVisiteurs ? "oui" : "non"}
-              onValueChange={(v) => majChamp("toilettesVisiteurs", v === "oui")}
-            >
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="oui">Oui</SelectItem>
-                <SelectItem value="non">Non</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="couleurs">Nombre de couloir</Label>
-            <Input
-              id="couleurs"
-              type="number"
-              min={1}
-              value={etat.nbCouleurs}
-              onChange={(e) => majChamp("nbCouleurs", e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Type de structure</Label>
-            <Select value={etat.typeStructure} onValueChange={(v) => majChamp("typeStructure", v as Etat["typeStructure"])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="parpaing">Parpaing</SelectItem>
-                <SelectItem value="brique_terre_stabilisee">Brique terre stabilisée</SelectItem>
-                <SelectItem value="brique_cuite">Brique cuite</SelectItem>
-                <SelectItem value="beton_banche">Béton banché</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Type de toiture</Label>
-            <Select value={etat.typeToiture} onValueChange={(v) => majChamp("typeToiture", v as Etat["typeToiture"])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="dalle_beton">Dalle béton</SelectItem>
-                <SelectItem value="tole_bac_alu">Tôle bac alu</SelectItem>
-                <SelectItem value="tuile">Tuile</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Standing des finitions</Label>
-            <Select value={etat.standing} onValueChange={(v) => majChamp("standing", v as Etat["standing"])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="economique">Économique</SelectItem>
-                <SelectItem value="moyen">Moyen</SelectItem>
-                <SelectItem value="haut">Haut standing</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Briques</Label>
-            <Select value={etat.modeBriques} onValueChange={(v) => majChamp("modeBriques", v as Etat["modeBriques"])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="usine">Achetées à l&apos;usine</SelectItem>
-                <SelectItem value="fabrique">Fabriquées sur site</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {erreur && <p className="text-sm text-destructive">{erreur}</p>}
-
-        <Button className="w-full" onClick={soumettre} disabled={enCours}>
-          {enCours
-            ? "Génération du plan…"
-            : projetExistant
-              ? "Enregistrer les modifications"
-              : "Générer mon plan et mon devis"}
-        </Button>
-      </CardContent>
-    </Card>
+      {apercu && indexApercu !== null && (
+        <PleinEcran
+          ouvert
+          onFermer={() => setIndexApercu(null)}
+          titre={apercu.titre}
+          detail={`${formaterM2(apercu.resume.empriseM2)} au sol, ${libelleChambres(apercu.resume.nbChambres)}, ${formaterFcfa(cout(apercu).totalFcfa)}`}
+          actions={
+            <>
+              {choix.length > 1 && (
+                <>
+                  <Button type="button" variant="outline" size="icon-sm" aria-label="Plan précédent" disabled={indexApercu === 0} onClick={() => setIndexApercu(indexApercu - 1)}>
+                    <ChevronLeft />
+                  </Button>
+                  <Button type="button" variant="outline" size="icon-sm" aria-label="Plan suivant" disabled={indexApercu === choix.length - 1} onClick={() => setIndexApercu(indexApercu + 1)}>
+                    <ChevronRight />
+                  </Button>
+                </>
+              )}
+              <Button type="button" size="sm" onClick={choisirApercu}>Choisir ce plan</Button>
+            </>
+          }
+        >
+          <VisionneusePlan key={apercu.id ?? "actuel"} plan={apercu.plan} vueInitiale="2d" fondInitial={false} />
+        </PleinEcran>
+      )}
+    </form>
   );
 }

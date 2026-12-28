@@ -1,22 +1,32 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Hanken_Grotesk } from "next/font/google";
+import { Menu } from "@/components/menu";
+import { getSession } from "@/lib/auth";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "600", "700"],
-});
+const police = Hanken_Grotesk({ variable: "--font-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Kër Plan",
   description: "Dessine ta maison, connais son prix, avant de poser la première pierre.",
 };
 
+/** Affiche seulement le lien Admin : l'accès, lui, se vérifie dans chaque page. */
+async function MenuSession() {
+  const session = await getSession();
+  return <Menu admin={session?.user.role === "admin"} />;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+    <html lang="fr" className={`${police.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col font-sans">
+        <Suspense>
+          <MenuSession />
+        </Suspense>
+        <div className="flex flex-1 flex-col pb-(--bas) pl-(--cote)">{children}</div>
+      </body>
     </html>
   );
 }

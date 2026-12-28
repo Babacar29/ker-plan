@@ -1,175 +1,87 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { plansReference } from "@/db/schema";
-import { inArray } from "drizzle-orm";
-import { ratioPiece, enregistrerExtraction, obtenirPlanReference, creerPlanReferenceBrouillon, mapperTypeExtrait, calculerRatiosDepuisBanque, validerPlanReference, listerPlansReferenceValides } from "./banque-plans";
+import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
+import { EXEMPLE_VILLA_OPENPLAN3D } from "@/lib/plan-vectoriel/exemple-villa";
+import { creerPlanReference, listerCatalogue, nomPlanReference, obtenirPlanReference, planVisible, renommerPlanReference, validerPlanReference } from "./banque-plans";
 
-describe("ratioPiece", () => {
-  it("calcule le ratio surface pièce / emprise", () => {
-    expect(ratioPiece({ surfaceM2: 25 }, { empriseM2: 100 })).toBe(0.25);
+const { plan } = importerOpenPlan3D(EXEMPLE_VILLA_OPENPLAN3D);
+const crees: number[] = [];
+
+async function creer() {
+  const ligne = await creerPlanReference({ plan, avertissements: ["À vérifier"], source: "test" });
+  crees.push(ligne.id);
+  return ligne;
+}
+
+afterAll(async () => {
+  if (crees.length > 0) await db.delete(plansReference).where(inArray(plansReference.id, crees));
+});
+
+describe("catalogue de plans", () => {
+  it("relit le plan tel qu'importé, avec ses dimensions déduites", async () => {
+    const { id } = await creer();
+    const relu = await obtenirPlanReference(id);
+    expect(relu?.planVectoriel).toEqual(JSON.parse(JSON.stringify(plan)));
+    expect(relu?.avertissements).toEqual(["À vérifier"]);
+    expect(relu?.nbNiveaux).toBe(2);
+    expect(Number(relu?.largeurM)).toBeCloseTo(12.2, 2);
+    expect(relu?.statut).toBe("brouillon");
   });
 
-  it("accepte des valeurs numeric renvoyées par Drizzle en string", () => {
-    expect(ratioPiece({ surfaceM2: "12.50" }, { empriseM2: "100.00" })).toBe(0.125);
+  it("ne propose que les plans validés", async () => {
+    const brouillon = await creer();
+    const valide = await creer();
+    await validerPlanReference(valide.id);
+    const catalogue = await listerCatalogue();
+    const ids = catalogue.map((p) => p.id);
+    expect(ids).toContain(valide.id);
+    expect(ids).not.toContain(brouillon.id);
+    expect(catalogue.find((p) => p.id === valide.id)?.resume.nbChambres).toBe(5);
   });
 
-  it("retourne null si l'emprise est nulle", () => {
-    expect(ratioPiece({ surfaceM2: 25 }, { empriseM2: null })).toBeNull();
+  it("refuse de valider un ancien plan sans tracé", async () => {
+    const [ancien] = await db.insert(plansReference).values({ imageUrl: "https://example.com/p.png" }).returning();
+    crees.push(ancien.id);
+    await validerPlanReference(ancien.id);
+    expect((await obtenirPlanReference(ancien.id))?.statut).toBe("brouillon");
+    expect((await listerCatalogue()).map((p) => p.id)).not.toContain(ancien.id);
   });
 
-  it("retourne null si l'emprise vaut 0", () => {
-    expect(ratioPiece({ surfaceM2: 25 }, { empriseM2: 0 })).toBeNull();
+  it("renomme un seul plan, dans le catalogue et dans le tracé", async () => {
+    const cible = await creer();
+    const autre = await creer();
+    await renommerPlanReference(cible.id, "Villa d'Awa \"R+1\"");
+    const relu = await obtenirPlanReference(cible.id);
+    expect(relu?.nom).toBe("Villa d'Awa \"R+1\"");
+    expect(relu?.planVectoriel).toEqual({ ...JSON.parse(JSON.stringify(plan)), nom: "Villa d'Awa \"R+1\"" });
+    expect(await nomPlanReference(cible.id)).toBe("Villa d'Awa \"R+1\"");
+    expect(await nomPlanReference(autre.id)).toBe(plan.nom);
+  });
+
+  it("renomme aussi un ancien plan sans tracé", async () => {
+    const [ancien] = await db.insert(plansReference).values({ imageUrl: "https://example.com/p.png" }).returning();
+    crees.push(ancien.id);
+    await renommerPlanReference(ancien.id, "Ancien");
+    expect(await obtenirPlanReference(ancien.id)).toMatchObject({ nom: "Ancien", planVectoriel: null });
+    expect(await nomPlanReference(999999999)).toBeNull();
+  });
+
+  it("retourne null pour un identifiant absent ou invalide", async () => {
+    expect(await obtenirPlanReference(999999999)).toBeNull();
+    expect(await obtenirPlanReference(Number.NaN)).toBeNull();
   });
 });
 
-describe("enregistrerExtraction (phase 2 : position)", () => {
-  it("persiste niveauIndex et position par pièce", async () => {
-    const plan = await creerPlanReferenceBrouillon("https://example.com/plan.png");
-    await enregistrerExtraction(plan.id, {
-      empriseM2: 100,
-      largeurM: 10,
-      profondeurM: 10,
-      nbNiveaux: 1,
-      pieces: [
-        {
-          nom: "Salon",
-          typeExtrait: "salon",
-          surfaceM2: 20,
-          niveauIndex: 0,
-          xM: 0,
-          yM: 0,
-          largeurM: 5,
-          profondeurM: 4,
-        },
-      ],
-    });
-    const resultat = await obtenirPlanReference(plan.id);
-    expect(resultat?.pieces[0].niveauIndex).toBe(0);
-    expect(Number(resultat?.pieces[0].xM)).toBe(0);
-    expect(Number(resultat?.pieces[0].largeurM)).toBe(5);
-  });
-});
-
-describe("mapperTypeExtrait", () => {
-  it("mappe les libellés connus vers TypePiece", () => {
-    expect(mapperTypeExtrait("chambre")).toBe("chambre");
-    expect(mapperTypeExtrait("salon")).toBe("salon");
-    expect(mapperTypeExtrait("cuisine")).toBe("cuisine");
-    expect(mapperTypeExtrait("sdb")).toBe("sdb");
-    expect(mapperTypeExtrait("wc")).toBe("wc");
-    expect(mapperTypeExtrait("circulation")).toBe("circulation");
-  });
-
-  it("est insensible à la casse", () => {
-    expect(mapperTypeExtrait("Chambre")).toBe("chambre");
-  });
-
-  it("retourne null pour un libellé non reconnu", () => {
-    expect(mapperTypeExtrait("cour")).toBeNull();
-    expect(mapperTypeExtrait("garage")).toBeNull();
-  });
-});
-
-describe("calculerRatiosDepuisBanque", () => {
-  let createdPlanIds: number[] = [];
-
-  beforeEach(() => {
-    createdPlanIds = [];
-  });
-
-  afterEach(async () => {
-    if (createdPlanIds.length > 0) {
-      await db.delete(plansReference).where(inArray(plansReference.id, createdPlanIds));
-    }
-  });
-
-  it("retourne un mapping vide si aucun plan validé", async () => {
-    const ratios = await calculerRatiosDepuisBanque();
-    expect(ratios).toEqual({});
-  });
-
-  it("calcule la moyenne des ratios sur plusieurs plans validés", async () => {
-    const plan1 = await creerPlanReferenceBrouillon("https://example.com/p1.png");
-    createdPlanIds.push(plan1.id);
-    await enregistrerExtraction(plan1.id, {
-      empriseM2: 100,
-      largeurM: 10,
-      profondeurM: 10,
-      nbNiveaux: 1,
-      pieces: [
-        { nom: "Salon", typeExtrait: "salon", surfaceM2: 20, niveauIndex: 0, xM: 0, yM: 0, largeurM: 5, profondeurM: 4 },
-      ],
-    });
-    await validerPlanReference(plan1.id);
-
-    const plan2 = await creerPlanReferenceBrouillon("https://example.com/p2.png");
-    createdPlanIds.push(plan2.id);
-    await enregistrerExtraction(plan2.id, {
-      empriseM2: 200,
-      largeurM: 14,
-      profondeurM: 14,
-      nbNiveaux: 1,
-      pieces: [
-        { nom: "Salon", typeExtrait: "salon", surfaceM2: 60, niveauIndex: 0, xM: 0, yM: 0, largeurM: 8, profondeurM: 7 },
-      ],
-    });
-    await validerPlanReference(plan2.id);
-
-    const ratios = await calculerRatiosDepuisBanque();
-    // (0.20 + 0.30) / 2 = 0.25
-    expect(ratios.salon).toBeCloseTo(0.25, 5);
-  });
-});
-
-describe("listerPlansReferenceValides", () => {
-  let createdPlanIds: number[] = [];
-
-  beforeEach(() => {
-    createdPlanIds = [];
-  });
-
-  afterEach(async () => {
-    if (createdPlanIds.length > 0) {
-      await db.delete(plansReference).where(inArray(plansReference.id, createdPlanIds));
-    }
-  });
-
-  it("exclut les plans brouillon", async () => {
-    const plan = await creerPlanReferenceBrouillon("https://example.com/brouillon.png");
-    createdPlanIds.push(plan.id);
-    await enregistrerExtraction(plan.id, {
-      empriseM2: 100, largeurM: 10, profondeurM: 10, nbNiveaux: 1,
-      pieces: [{ nom: "Chambre 1", typeExtrait: "chambre", surfaceM2: 12, niveauIndex: 0, xM: 0, yM: 0, largeurM: 3, profondeurM: 4 }],
-    });
-    const resultat = await listerPlansReferenceValides();
-    expect(resultat.find((p) => p.plan.id === plan.id)).toBeUndefined();
-  });
-
-  it("inclut un plan validé avec position complète", async () => {
-    const plan = await creerPlanReferenceBrouillon("https://example.com/complet.png");
-    createdPlanIds.push(plan.id);
-    await enregistrerExtraction(plan.id, {
-      empriseM2: 100, largeurM: 10, profondeurM: 10, nbNiveaux: 1,
-      pieces: [{ nom: "Chambre 1", typeExtrait: "chambre", surfaceM2: 12, niveauIndex: 0, xM: 0, yM: 0, largeurM: 3, profondeurM: 4 }],
-    });
-    await validerPlanReference(plan.id);
-    const resultat = await listerPlansReferenceValides();
-    expect(resultat.find((p) => p.plan.id === plan.id)).toBeDefined();
-  });
-
-  it("filtre par nbChambresMin", async () => {
-    const plan = await creerPlanReferenceBrouillon("https://example.com/2ch.png");
-    createdPlanIds.push(plan.id);
-    await enregistrerExtraction(plan.id, {
-      empriseM2: 100, largeurM: 10, profondeurM: 10, nbNiveaux: 1,
-      pieces: [
-        { nom: "Chambre 1", typeExtrait: "chambre", surfaceM2: 12, niveauIndex: 0, xM: 0, yM: 0, largeurM: 3, profondeurM: 4 },
-        { nom: "Chambre 2", typeExtrait: "chambre", surfaceM2: 12, niveauIndex: 0, xM: 3, yM: 0, largeurM: 3, profondeurM: 4 },
-      ],
-    });
-    await validerPlanReference(plan.id);
-
-    expect((await listerPlansReferenceValides(2)).find((p) => p.plan.id === plan.id)).toBeDefined();
-    expect((await listerPlansReferenceValides(3)).find((p) => p.plan.id === plan.id)).toBeUndefined();
+describe("planVisible", () => {
+  it("cache au client les brouillons et les anciennes images, pas à l'admin", () => {
+    const lignes = [
+      { statut: "valide", planVectoriel: plan },
+      { statut: "brouillon", planVectoriel: plan },
+      { statut: "valide", planVectoriel: null },
+    ] as const;
+    expect(lignes.map((l) => planVisible(l, false))).toEqual([true, false, false]);
+    expect(lignes.map((l) => planVisible(l, true))).toEqual([true, true, true]);
   });
 });

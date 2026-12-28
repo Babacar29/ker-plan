@@ -1,27 +1,33 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { db } from "@/db";
-import { projets, users } from "@/db/schema";
+import { plansReference, projets, users } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { hashMotDePasse } from "./auth";
-import { creerProjet, dupliquerProjet, obtenirProjet, listerProjets, supprimerProjet, type CreationProjet } from "./projets";
+import { creerPlanReference, supprimerPlanReference, validerPlanReference } from "./banque-plans";
+import { importerOpenPlan3D } from "./plan-vectoriel/import-openplan3d";
+import { EXEMPLE_VILLA_OPENPLAN3D } from "./plan-vectoriel/exemple-villa";
+import { estPlanVectoriel } from "./plan-vectoriel/metre";
+import { creerProjet, dupliquerProjet, modifierProjet, obtenirProjet, listerProjets, supprimerProjet, type CreationProjet } from "./projets";
 
 const INPUT_BASE: CreationProjet = {
   nom: "Maison test",
   surfaceTerrainM2: 300,
-  surfaceBatieM2: 120,
   typeStructure: "parpaing",
-  nbNiveaux: 1,
   typeToiture: "dalle_beton",
   standing: "moyen",
   modeBriques: "usine",
-  reponsesQuestionnaire: {
-    nbChambres: 3,
-    salonOuvertSurCuisine: false,
-    nbChambresAvecToiletteInterne: 1,
-    toilettesVisiteurs: true,
-    nbCouleurs: 1,
-  },
+  planReferenceId: null,
 };
+
+const { plan: PLAN } = importerOpenPlan3D(EXEMPLE_VILLA_OPENPLAN3D);
+const planIds: number[] = [];
+
+async function planDuCatalogue(valide = true): Promise<number> {
+  const { id } = await creerPlanReference({ plan: PLAN, avertissements: [] });
+  planIds.push(id);
+  if (valide) await validerPlanReference(id);
+  return id;
+}
 
 let testUserId: number;
 const createdProjetIds: number[] = [];
@@ -33,23 +39,38 @@ beforeAll(async () => {
     .values({ email: `projets-test-${Date.now()}@kerplan.test`, passwordHash: hash })
     .returning();
   testUserId = user.id;
+  INPUT_BASE.planReferenceId = await planDuCatalogue();
 });
 
 afterAll(async () => {
   if (createdProjetIds.length > 0) {
     await db.delete(projets).where(inArray(projets.id, createdProjetIds));
   }
+  if (planIds.length > 0) await db.delete(plansReference).where(inArray(plansReference.id, planIds));
   await db.delete(users).where(eq(users.id, testUserId));
 });
 
 describe("creerProjet", () => {
-  it("crée un projet avec plan généré", async () => {
+  it("copie le plan choisi et en déduit surface et niveaux", async () => {
     const projet = await creerProjet(INPUT_BASE, testUserId);
     createdProjetIds.push(projet.id);
 
     expect(projet.nom).toBe("Maison test");
     expect(projet.userId).toBe(testUserId);
-    expect(projet.planGenere).not.toBeNull();
+    expect(estPlanVectoriel(projet.planGenere)).toBe(true);
+    expect(projet.nbNiveaux).toBe(2);
+    expect(Number(projet.surfaceBatieM2)).toBeCloseTo(120, 0);
+    // L'image d'origine sert au contrôle du tracé, pas au projet.
+    expect(JSON.stringify(projet.planGenere)).not.toContain("imageFond");
+  });
+
+  it("refuse un projet sans plan, avec un brouillon ou sur un terrain trop petit", async () => {
+    await expect(creerProjet({ ...INPUT_BASE, planReferenceId: null }, testUserId)).rejects.toThrow("Choisis un plan");
+    const brouillon = await planDuCatalogue(false);
+    await expect(creerProjet({ ...INPUT_BASE, planReferenceId: brouillon }, testUserId)).rejects.toThrow("plus disponible");
+    await expect(creerProjet({ ...INPUT_BASE, surfaceTerrainM2: 50 }, testUserId)).rejects.toThrow("terrain");
+    // 120 m² de plancher, mais 12,2 × 10,2 m hors tout.
+    await expect(creerProjet({ ...INPUT_BASE, surfaceTerrainM2: 122 }, testUserId)).rejects.toThrow("terrain");
   });
 });
 
@@ -136,5 +157,27 @@ describe("supprimerProjet", () => {
     await supprimerProjet(projet.id, testUserId);
     const found = await obtenirProjet(projet.id, testUserId);
     expect(found).toBeUndefined();
+  });
+});
+
+describe("modifierProjet", () => {
+  it("garde le plan du projet quand il a été retiré du catalogue", async () => {
+    const planId = await planDuCatalogue();
+    const projet = await creerProjet({ ...INPUT_BASE, planReferenceId: planId }, testUserId);
+    createdProjetIds.push(projet.id);
+    await supprimerPlanReference(planId);
+
+    const relu = await obtenirProjet(projet.id, testUserId);
+    expect(relu?.planReferenceId).toBeNull();
+    const modifie = await modifierProjet(projet.id, { ...INPUT_BASE, nom: "Renommé", planReferenceId: null }, testUserId);
+    expect(modifie?.nom).toBe("Renommé");
+    expect(modifie?.planGenere).toEqual(projet.planGenere);
+  });
+
+  it("ne touche pas au projet d'un autre utilisateur", async () => {
+    const projet = await creerProjet(INPUT_BASE, testUserId);
+    createdProjetIds.push(projet.id);
+    expect(await modifierProjet(projet.id, { ...INPUT_BASE, nom: "Volé" }, testUserId + 99999)).toBeUndefined();
+    expect((await obtenirProjet(projet.id, testUserId))?.nom).toBe("Maison test");
   });
 });

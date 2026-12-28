@@ -1,104 +1,62 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { listerCatalogue } from "@/lib/banque-plans";
+import { calculerCout } from "@/lib/cost-engine";
+import { CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres } from "@/lib/format";
+import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
+import { chargerCatalogues } from "@/lib/params";
+import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { listerProjets } from "@/lib/projets";
-import { logoutAction } from "@/app/actions";
+import { Lot, Lotissement, LotVide } from "@/components/lot";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Logo } from "@/components/logo";
-import { Plus, Settings, Home as HomeIcon, LogOut } from "lucide-react";
 
-const LABEL_STRUCTURE: Record<string, string> = {
-  parpaing: "Parpaing",
-  brique_terre_stabilisee: "Brique terre stabilisée",
-  brique_cuite: "Brique cuite",
-  beton_banche: "Béton banché",
-};
-
-export default async function DashboardPage() {
+export default async function AccueilPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const projets = await listerProjets(session.user.id);
+  const [projets, catalogues] = await Promise.all([listerProjets(session.user.id), chargerCatalogues()]);
+
+  // Aucun projet : on part directement d'une maison du catalogue.
+  if (projets.length === 0) {
+    const catalogue = await listerCatalogue();
+    const vide = session.user.role === "admin" ? "Le catalogue est vide. Importe un plan tracé, puis valide-le." : "Les premières maisons arrivent bientôt.";
+    return (
+      <Lotissement titre="Choisis ta future maison" aide={catalogue.length > 0 ? "Son prix se calcule tout de suite, matériaux et main d'œuvre compris." : vide}>
+        {catalogue.map((p) => (
+          <Lot
+            key={p.id}
+            href={`/nouveau?plan=${p.id}`}
+            url={urlMaquettePlan(p.id)}
+            titre={p.nom}
+            detail={`${formaterM2(p.resume.empriseM2)} au sol, ${libelleChambres(p.resume.nbChambres)}`}
+            prix={formaterFcfa(calculerCout(CHOIX_DEFAUT, catalogues, calculerMetre(p.plan)).totalFcfa)}
+          />
+        ))}
+      </Lotissement>
+    );
+  }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-12">
-      <header className="flex items-center justify-between gap-4 mb-10 border-b border-border pb-8">
-        <div className="flex flex-col gap-2">
-          <Logo />
-          <h1 className="text-[34px] font-semibold tracking-tight text-foreground">Tes projets</h1>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={
-              <Link href="/parametres">
-                <Settings className="size-4" />
-                Paramètres
-              </Link>
-            }
+    <Lotissement
+      titre="Tes maisons"
+      actions={<Button size="lg" nativeButton={false} render={<Link href="/nouveau"><Plus className="size-5" /> Nouvelle maison</Link>} />}
+    >
+      {projets.map((projet) => {
+        const plan = estPlanVectoriel(projet.planGenere) ? projet.planGenere : null;
+        return (
+          <Lot
+            key={projet.id}
+            href={`/projets/${projet.id}`}
+            url={plan && urlMaquetteProjet(projet)}
+            titre={projet.nom}
+            detail={plan ? `${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resumerPlan(plan).nbChambres)}` : "Ancien projet, plan à choisir"}
+            prix={plan ? formaterFcfa(calculerCout(projet, catalogues, calculerMetre(plan)).totalFcfa) : undefined}
           />
-          <Button
-            nativeButton={false}
-            render={
-              <Link href="/nouveau">
-                <Plus className="size-4" />
-                Nouveau projet
-              </Link>
-            }
-          />
-          <form action={logoutAction}>
-            <Button type="submit" variant="ghost" size="sm">
-              <LogOut className="size-4" />
-              Déconnexion
-            </Button>
-          </form>
-        </div>
-      </header>
-
-      {projets.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
-            <HomeIcon className="size-10 text-muted-foreground" />
-            <div>
-              <p className="font-semibold text-foreground">Aucun projet pour l&apos;instant</p>
-              <p className="text-sm text-muted-foreground">
-                Réponds à un questionnaire, on génère le plan et le devis.
-              </p>
-            </div>
-            <Button
-              nativeButton={false}
-              render={
-                <Link href="/nouveau">
-                  <Plus className="size-4" />
-                  Créer mon premier projet
-                </Link>
-              }
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {projets.map((projet) => (
-            <Link key={projet.id} href={`/projets/${projet.id}`} className="cursor-pointer">
-              <Card className="h-full transition-colors hover:border-primary/40">
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between text-[17px] font-semibold">
-                    {projet.nom}
-                    <Badge>R+{projet.nbNiveaux - 1}</Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-1 text-sm text-muted-foreground">
-                  <p>{Number(projet.surfaceBatieM2)} m² au sol · {LABEL_STRUCTURE[projet.typeStructure]}</p>
-                  <p>Terrain {Number(projet.surfaceTerrainM2)} m²</p>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
+        );
+      })}
+      <LotVide href="/nouveau" titre="Terrain libre" />
+    </Lotissement>
   );
 }

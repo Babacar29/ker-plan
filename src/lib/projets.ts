@@ -1,45 +1,66 @@
 import { db } from "@/db";
-import { projets, type Projet, type NouveauProjet } from "@/db/schema";
-import { eq, desc, and } from "drizzle-orm";
-import { genererPlan, genererPlanDepuisReference, type ReponsesQuestionnaire, type Plan } from "./plan-generator";
-import { obtenirRatio } from "./params";
-import { calculerRatiosDepuisBanque, obtenirPlanReference } from "./banque-plans";
-
-const CLE_RATIO_CIRCULATION = "ratio_circulation_par_m2_batie";
+import { formules, projets, users, type Projet, type NouveauProjet } from "@/db/schema";
+import { eq, desc, and, count } from "drizzle-orm";
+import { obtenirPlanReference } from "./banque-plans";
+import { formuleEffective } from "./formules";
+import { estPlanVectoriel, resumerPlan } from "./plan-vectoriel/metre";
+import type { PlanVectoriel } from "./plan-vectoriel/types";
 
 export type CreationProjet = {
   nom: string;
   surfaceTerrainM2: number;
-  surfaceBatieM2: number;
   typeStructure: NouveauProjet["typeStructure"];
-  nbNiveaux: number;
   typeToiture: NouveauProjet["typeToiture"];
   standing: NouveauProjet["standing"];
   modeBriques: NouveauProjet["modeBriques"];
-  reponsesQuestionnaire: ReponsesQuestionnaire;
-  planReferenceId?: number | null;
+  /** Plan du catalogue. Nul seulement pour garder le plan déjà enregistré d'un projet. */
+  planReferenceId: number | null;
 };
 
-/** Génère le plan d'un projet : copie exacte si un planReferenceId est
- * fourni et éligible, sinon génération par ratios (dérivés de la banque
- * de plans validés si disponible, sinon constantes par défaut). */
-async function genererPlanPourProjet(
-  input: CreationProjet
-): Promise<{ plan: Plan; planReferenceId: number | null }> {
-  if (input.planReferenceId) {
+/** Refus à montrer tel quel à l'utilisateur. */
+export class ErreurProjet extends Error {}
+
+/** Le projet garde sa propre copie du plan : supprimer un plan du catalogue ne casse rien. */
+function copierPlan(plan: PlanVectoriel): PlanVectoriel {
+  return { ...plan, niveaux: plan.niveaux.map((n) => ({ ...n, imageFond: undefined })) };
+}
+
+/** Champs déduits du plan choisi : surface à bâtir et niveaux viennent du plan, jamais d'une saisie. */
+async function champsDuPlan(input: CreationProjet, planActuel?: unknown) {
+  let plan: PlanVectoriel;
+  if (input.planReferenceId !== null) {
     const reference = await obtenirPlanReference(input.planReferenceId);
-    if (reference) {
-      return {
-        plan: genererPlanDepuisReference(reference, input.surfaceBatieM2, input.nbNiveaux),
-        planReferenceId: input.planReferenceId,
-      };
+    if (!reference?.planVectoriel || reference.statut !== "valide") {
+      throw new ErreurProjet("Ce plan n'est plus disponible dans le catalogue. Choisis-en un autre.");
     }
+    plan = copierPlan(reference.planVectoriel);
+  } else if (estPlanVectoriel(planActuel)) {
+    plan = planActuel;
+  } else {
+    throw new ErreurProjet("Choisis un plan du catalogue.");
   }
-  const ratioCirculation = await obtenirRatio(CLE_RATIO_CIRCULATION);
-  const ratios = await calculerRatiosDepuisBanque();
+
+  const resume = resumerPlan(plan);
+  // Cours et patios compris : ils ne sont pas construits, mais ils occupent le terrain.
+  const occupeM2 = resume.largeurM * resume.profondeurM;
+  if (occupeM2 > input.surfaceTerrainM2) {
+    const m = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+    throw new ErreurProjet(
+      `Cette maison occupe ${m(resume.largeurM)} × ${m(resume.profondeurM)} m, soit ${Math.ceil(occupeM2)} m² : plus que la surface du terrain.`,
+    );
+  }
   return {
-    plan: genererPlan(input.reponsesQuestionnaire, input.surfaceBatieM2, input.nbNiveaux, ratioCirculation, ratios),
-    planReferenceId: null,
+    nom: input.nom,
+    surfaceTerrainM2: String(input.surfaceTerrainM2),
+    surfaceBatieM2: String(resume.empriseM2),
+    nbNiveaux: resume.nbNiveaux,
+    typeStructure: input.typeStructure,
+    typeToiture: input.typeToiture,
+    standing: input.standing,
+    modeBriques: input.modeBriques,
+    reponsesQuestionnaire: { nbChambres: resume.nbChambres },
+    planReferenceId: input.planReferenceId,
+    planGenere: plan,
   };
 }
 
@@ -59,34 +80,44 @@ export async function obtenirProjet(id: number, userId: number): Promise<Projet 
   return projet;
 }
 
-/** Crée un projet et génère son plan immédiatement à partir du questionnaire. */
-export async function creerProjet(input: CreationProjet, userId: number): Promise<Projet> {
-  const { plan, planReferenceId } = await genererPlanPourProjet(input);
+/** Formule en cours d'un client et place qu'il lui reste. Un admin n'a pas de limite. */
+export async function droitsProjets(userId: number) {
+  const [[client], toutes, [utilises]] = await Promise.all([
+    db.select({ role: users.role, formuleId: users.formuleId, formuleFinLe: users.formuleFinLe }).from(users).where(eq(users.id, userId)),
+    db.select().from(formules),
+    db.select({ n: count() }).from(projets).where(eq(projets.userId, userId)),
+  ]);
+  const formule = client ? formuleEffective(client, toutes) : null;
+  const max = client?.role === "admin" ? null : (formule?.maxProjets ?? null);
+  return {
+    formule,
+    finLe: formule && formule.id === client?.formuleId ? client.formuleFinLe : null,
+    max,
+    utilises: utilises.n,
+    peutCreer: max === null || utilises.n < max,
+  };
+}
 
+async function exigerPlace(userId: number): Promise<void> {
+  const d = await droitsProjets(userId);
+  if (d.peutCreer) return;
+  throw new ErreurProjet(`Ta formule ${d.formule?.nom ?? ""} permet ${d.max} projet${d.max! > 1 ? "s" : ""}, et tu en as ${d.utilises}. Supprime un projet ou change de formule pour en créer un autre.`);
+}
+
+/** Crée un projet à partir d'un plan du catalogue. */
+export async function creerProjet(input: CreationProjet, userId: number): Promise<Projet> {
+  await exigerPlace(userId);
   const [projet] = await db
     .insert(projets)
-    .values({
-      userId,
-      nom: input.nom,
-      surfaceTerrainM2: String(input.surfaceTerrainM2),
-      surfaceBatieM2: String(input.surfaceBatieM2),
-      typeStructure: input.typeStructure,
-      nbNiveaux: input.nbNiveaux,
-      typeToiture: input.typeToiture,
-      standing: input.standing,
-      modeBriques: input.modeBriques,
-      reponsesQuestionnaire: input.reponsesQuestionnaire,
-      planReferenceId,
-      planGenere: plan,
-    })
+    .values({ userId, ...(await champsDuPlan(input)) })
     .returning();
-
   return projet;
 }
 
 export async function dupliquerProjet(id: number, userId: number): Promise<Projet | undefined> {
   const original = await obtenirProjet(id, userId);
   if (!original) return undefined;
+  await exigerPlace(userId);
 
   const [copie] = await db
     .insert(projets)
@@ -113,32 +144,19 @@ export async function supprimerProjet(id: number, userId: number): Promise<void>
   await db.delete(projets).where(and(eq(projets.id, id), eq(projets.userId, userId)));
 }
 
-/** Met à jour un projet et régénère son plan à partir du questionnaire modifié. */
+/** Met à jour un projet, avec un autre plan du catalogue ou en gardant le sien. */
 export async function modifierProjet(
   id: number,
   input: CreationProjet,
   userId: number
 ): Promise<Projet | undefined> {
-  const { plan, planReferenceId } = await genererPlanPourProjet(input);
+  const actuel = await obtenirProjet(id, userId);
+  if (!actuel) return undefined;
 
   const [projet] = await db
     .update(projets)
-    .set({
-      nom: input.nom,
-      surfaceTerrainM2: String(input.surfaceTerrainM2),
-      surfaceBatieM2: String(input.surfaceBatieM2),
-      typeStructure: input.typeStructure,
-      nbNiveaux: input.nbNiveaux,
-      typeToiture: input.typeToiture,
-      standing: input.standing,
-      modeBriques: input.modeBriques,
-      reponsesQuestionnaire: input.reponsesQuestionnaire,
-      planReferenceId,
-      planGenere: plan,
-      updatedAt: new Date(),
-    })
+    .set({ ...(await champsDuPlan(input, actuel.planGenere)), updatedAt: new Date() })
     .where(and(eq(projets.id, id), eq(projets.userId, userId)))
     .returning();
-
   return projet;
 }

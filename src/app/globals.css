@@ -48,28 +48,32 @@
   --radius-4xl: 9999px;
   --radius-pill: 9999px;
   --color-canvas-parchment: var(--canvas-parchment);
+  --color-herbe: var(--herbe);
+  --color-ocre: var(--ocre);
 }
 
 :root {
   --background: #ffffff;
-  --foreground: #1d1d1f;
+  --foreground: #17230f;
   --card: #ffffff;
-  --card-foreground: #1d1d1f;
+  --card-foreground: #17230f;
   --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  --primary: #0066cc;
+  --popover-foreground: #17230f;
+  --primary: #1f3d17;
   --primary-foreground: #ffffff;
-  --secondary: #0066cc;
+  --secondary: #1f3d17;
   --secondary-foreground: #ffffff;
-  --muted: #f5f5f7;
-  --muted-foreground: #7a7a7a;
-  --accent: #0066cc;
+  --muted: #eef2e8;
+  --muted-foreground: #56604e;
+  --accent: #1f3d17;
   --accent-foreground: #ffffff;
   --destructive: #dc2626;
-  --border: #e0e0e0;
-  --input: #e0e0e0;
-  --ring: #0071e3;
-  --canvas-parchment: #f5f5f7;
+  --border: #dde3d5;
+  --input: #c9d2be;
+  --ring: #4f8d45;
+  --canvas-parchment: #eef2e8;
+  --herbe: #8dba62;
+  --ocre: #e8a33d;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -131,4 +135,40 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Le menu : sur le côté, ou en bas d'un téléphone. Il est absent des écrans de connexion. */
+:root {
+  --cote: 0px;
+  --bas: 0px;
+}
+body:has([data-menu]) {
+  --bas: calc(4.75rem + env(safe-area-inset-bottom));
+}
+body:has([data-sous-menu]) {
+  --bas: calc(8rem + env(safe-area-inset-bottom));
+}
+@media (width >= 48rem) {
+  body:has([data-menu]) {
+    --cote: 9rem;
+    --bas: 0px;
+  }
+}
+
+/* Fond d'herbe d'un bord à l'autre, sous le menu. */
+@utility fond-herbe {
+  margin-inline-start: calc(-1 * var(--cote));
+  padding-inline-start: var(--cote);
+  background: var(--herbe);
+}
+
+/* Barre de défilement discrète, qui respecte les coins ronds des panneaux. */
+@utility ascenseur-fin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+
+::selection {
+  background: var(--primary);
+  color: #ffffff;
 }

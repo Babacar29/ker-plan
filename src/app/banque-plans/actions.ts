@@ -3,82 +3,90 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
-import { getSession } from "@/lib/auth";
-import {
-  creerPlanReferenceBrouillon,
-  enregistrerExtraction,
-  mettreAJourPiece,
-  validerPlanReference,
-  supprimerPlanReference,
-} from "@/lib/banque-plans";
-import { extraireDonneesPlan } from "@/lib/extraction-plan";
+import { exigerAdmin } from "@/lib/acces";
+import { journaliser } from "@/lib/admin";
+import { creerPlanReference, nomPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
+import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
+import { extraireImagesFond, remplacerImagesFond } from "@/lib/plan-vectoriel/image-fond";
+import { NOM_PLAN_MAX, type ResultatImport } from "@/lib/plan-vectoriel/types";
 
-async function exigerSession() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-}
+export async function importerPlanAction(
+  _precedent: { erreur?: string } | undefined,
+  formData: FormData
+): Promise<{ erreur?: string }> {
+  const admin = await exigerAdmin();
 
-export async function uploaderPlanAction(formData: FormData): Promise<void> {
-  await exigerSession();
-
-  const image = formData.get("image");
+  const fichier = formData.get("fichier");
   const source = formData.get("source");
-  if (!(image instanceof File) || image.size === 0) {
-    throw new Error("Aucune image fournie");
+  if (!(fichier instanceof File) || fichier.size === 0) return { erreur: "Choisis un fichier .openplan.json." };
+
+  let importe: ResultatImport;
+  try {
+    importe = importerOpenPlan3D(JSON.parse(await fichier.text()));
+  } catch (e) {
+    return { erreur: e instanceof SyntaxError || !(e instanceof Error) ? "Ce fichier n'est pas un JSON lisible." : e.message };
+  }
+  if (!importe.plan.niveaux.some((n) => n.pieces.length > 0)) {
+    return { erreur: "Aucune pièce fermée dans ce plan : vérifie que les murs se rejoignent." };
   }
 
-  const blob = await put(`plans-reference/${Date.now()}-${image.name}`, image, {
-    access: "public",
+  const avertissements = [...importe.avertissements];
+  const extraction = extraireImagesFond(importe.plan);
+  avertissements.push(...extraction.avertissements);
+  const adresses = new Map<number, string>();
+  try {
+    for (const image of extraction.images) {
+      const blob = await put(`plans-reference/niveau-${image.indexNiveau}.${image.extension}`, image.contenu, {
+        access: "public",
+        contentType: image.typeMime,
+        addRandomSuffix: true,
+      });
+      adresses.set(image.indexNiveau, blob.url);
+    }
+  } catch (e) {
+    // Le tracé suffit pour travailler : l'import continue, et l'écran de relecture le signale.
+    console.error("Envoi de l'image de fond échoué", e);
+    avertissements.push("L'image de fond n'a pas pu être enregistrée : le plan est importé sans elle.");
+  }
+
+  const ligne = await creerPlanReference({
+    plan: remplacerImagesFond(importe.plan, adresses),
+    avertissements,
+    imageUrl: [...adresses.values()][0],
+    source: typeof source === "string" && source.trim() ? source.trim() : undefined,
   });
 
-  const plan = await creerPlanReferenceBrouillon(
-    blob.url,
-    typeof source === "string" && source.length > 0 ? source : undefined
-  );
-
-  try {
-    const donnees = await extraireDonneesPlan(blob.url);
-    await enregistrerExtraction(plan.id, donnees);
-  } catch (erreur) {
-    // La ligne existe déjà avec l'image seule ; l'écran de revue affiche
-    // "extraction échouée" et propose de relancer via relancerExtractionAction.
-    console.error(`Extraction échouée pour le plan ${plan.id}`, erreur);
-  }
-
+  await journaliser(admin, "Plan importé", ligne.nom ?? `Plan ${ligne.id}`);
   revalidatePath("/banque-plans");
-  redirect(`/banque-plans/${plan.id}`);
-}
-
-export async function relancerExtractionAction(id: number, imageUrl: string): Promise<void> {
-  await exigerSession();
-  try {
-    const donnees = await extraireDonneesPlan(imageUrl);
-    await enregistrerExtraction(id, donnees);
-  } catch (erreur) {
-    // Extraction toujours en échec ; l'écran de revue reste sur "extraction échouée".
-    console.error(`Réessai d'extraction échoué pour le plan ${id}`, erreur);
-  }
-  revalidatePath(`/banque-plans/${id}`);
-}
-
-export async function mettreAJourPieceAction(
-  id: number,
-  champs: { nom?: string; typeExtrait?: string; surfaceM2?: number }
-): Promise<void> {
-  await exigerSession();
-  await mettreAJourPiece(id, champs);
+  redirect(`/banque-plans/${ligne.id}`);
 }
 
 export async function validerPlanReferenceAction(id: number): Promise<void> {
-  await exigerSession();
+  const admin = await exigerAdmin();
   await validerPlanReference(id);
+  await journaliser(admin, "Plan validé", (await nomPlanReference(id)) ?? `Plan ${id}`);
   revalidatePath("/banque-plans");
   revalidatePath(`/banque-plans/${id}`);
 }
 
+export async function renommerPlanReferenceAction(id: number, nom: string): Promise<{ erreur: string } | undefined> {
+  const admin = await exigerAdmin();
+  const propre = typeof nom === "string" ? nom.trim() : "";
+  if (!Number.isInteger(id) || !propre) return { erreur: "Donne un nom au plan." };
+  if (propre.length > NOM_PLAN_MAX) return { erreur: `Nom trop long : ${NOM_PLAN_MAX} caractères au maximum.` };
+  const ancien = await nomPlanReference(id);
+  await renommerPlanReference(id, propre);
+  await journaliser(admin, "Plan renommé", `${ancien ?? `Plan ${id}`} devient ${propre}`);
+  revalidatePath("/banque-plans");
+  revalidatePath(`/banque-plans/${id}`);
+  revalidatePath("/projets", "layout");
+}
+
 export async function supprimerPlanReferenceAction(id: number): Promise<void> {
-  await exigerSession();
+  const admin = await exigerAdmin();
+  const nom = await nomPlanReference(id);
   await supprimerPlanReference(id);
+  await journaliser(admin, "Plan supprimé", nom ?? `Plan ${id}`);
   revalidatePath("/banque-plans");
   redirect("/banque-plans");
 }

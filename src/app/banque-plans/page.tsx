@@ -1,57 +1,51 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
-import { listerPlansReference } from "@/lib/banque-plans";
-import { UploadForm } from "@/components/banque-plans/upload-form";
-import { supprimerPlanReferenceAction } from "@/app/banque-plans/actions";
-import { ArrowLeft } from "lucide-react";
+import { exigerSession } from "@/lib/acces";
+import { listerPlansReference, planVisible } from "@/lib/banque-plans";
+import { calculerCout } from "@/lib/cost-engine";
+import { CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres } from "@/lib/format";
+import { urlMaquettePlan } from "@/lib/url-maquette";
+import { chargerCatalogues } from "@/lib/params";
+import { calculerMetre, resumerPlan } from "@/lib/plan-vectoriel/metre";
+import { ImporterPlan } from "@/components/banque-plans/import-form";
+import { RenommerPlan } from "@/components/banque-plans/renommer-plan";
+import { SupprimerPlan } from "@/components/banque-plans/supprimer-plan";
+import { Lot, Lotissement } from "@/components/lot";
 
 export default async function BanquePlansPage() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  const plans = await listerPlansReference();
+  const admin = (await exigerSession()).role === "admin";
+  const [lignes, catalogues] = await Promise.all([listerPlansReference(), chargerCatalogues()]);
+  const plans = lignes.filter((p) => planVisible(p, admin));
+  const aide =
+    plans.length > 0
+      ? "Prix estimés avec des parpaings et un toit en dalle. Tu changes ces choix dans ton projet."
+      : admin
+        ? "Aucun plan pour l'instant. Importe un plan tracé pour commencer."
+        : "Aucun plan pour l'instant. Reviens bientôt.";
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-12">
-      <Link
-        href="/"
-        className="mb-6 inline-flex items-center gap-2 text-[17px] text-primary transition-colors hover:underline"
-      >
-        <ArrowLeft className="size-4" /> Retour
-      </Link>
-      <h1 className="text-[34px] font-semibold tracking-tight text-foreground mb-2">
-        Banque de plans
-      </h1>
-      <p className="text-[17px] text-muted-foreground mb-8">
-        Uploade des plans réels pour alimenter la future banque de référence.
-      </p>
-
-      <UploadForm />
-
-      <ul className="mt-8 space-y-3">
-        {plans.map((plan) => (
-          <li
-            key={plan.id}
-            className="flex items-center justify-between rounded-xl border border-border p-4"
+    <Lotissement titre="Catalogue" aide={aide} actions={admin && <ImporterPlan />}>
+      {plans.map((p) => {
+        const nom = p.nom ?? p.source ?? `Plan ${p.id}`;
+        const resume = p.planVectoriel && resumerPlan(p.planVectoriel);
+        const etat = !resume ? "Image à tracer" : p.statut === "valide" ? null : "À relire";
+        return (
+          <Lot
+            key={p.id}
+            href={`/banque-plans/${p.id}`}
+            url={p.planVectoriel && urlMaquettePlan(p.id)}
+            titre={nom}
+            detail={resume ? `${formaterM2(resume.empriseM2)} au sol, ${libelleChambres(resume.nbChambres)}` : "Pas encore utilisable dans un projet"}
+            prix={p.planVectoriel ? formaterFcfa(calculerCout(CHOIX_DEFAUT, catalogues, calculerMetre(p.planVectoriel)).totalFcfa) : undefined}
           >
-            <Link href={`/banque-plans/${plan.id}`} className="flex-1">
-              <p className="text-[15px] font-medium text-foreground">
-                {plan.source ?? "Sans source"} — {plan.empriseM2 ? `${plan.empriseM2} m²` : "en cours d'analyse"}
-              </p>
-              <p className="text-[13px] text-muted-foreground">{plan.statut}</p>
-            </Link>
-            <form action={supprimerPlanReferenceAction.bind(null, plan.id)}>
-              <button type="submit" className="text-[13px] text-destructive hover:underline">
-                Supprimer
-              </button>
-            </form>
-          </li>
-        ))}
-        {plans.length === 0 && (
-          <p className="text-[15px] text-muted-foreground">Aucun plan pour l&apos;instant.</p>
-        )}
-      </ul>
-    </div>
+            {admin && (
+              <div className="mt-2 flex items-center gap-1 self-start rounded-[14px] bg-background px-1.5 py-1">
+                {etat && <span className="mx-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[13px] text-amber-900">{etat}</span>}
+                <RenommerPlan id={p.id} nom={nom} />
+                <SupprimerPlan id={p.id} nom={nom} />
+              </div>
+            )}
+          </Lot>
+        );
+      })}
+    </Lotissement>
   );
 }

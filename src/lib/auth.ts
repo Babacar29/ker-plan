@@ -1,9 +1,12 @@
+import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { sessions, users } from "@/db/schema";
+import { sessions, users, type User } from "@/db/schema";
+
+export type Utilisateur = Pick<User, "id" | "email" | "role">;
 
 const COUT_BCRYPT = 12;
 const DUREE_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,28 +28,30 @@ export async function creerSession(userId: number): Promise<{ token: string; exp
   const token = genererTokenSession();
   const expiresAt = new Date(Date.now() + DUREE_SESSION_MS);
 
-  await db.insert(sessions).values({ id: token, userId, expiresAt });
+  await db.batch([
+    db.insert(sessions).values({ id: token, userId, expiresAt }),
+    db.update(users).set({ derniereConnexionLe: new Date() }).where(eq(users.id, userId)),
+  ]);
 
   return { token, expiresAt };
 }
 
-export async function obtenirUtilisateurSession(
-  token: string
-): Promise<{ id: number; email: string } | null> {
+/** Null aussi pour un compte suspendu : toutes les pages et actions passent par ici. */
+export async function obtenirUtilisateurSession(token: string): Promise<Utilisateur | null> {
   const [row] = await db
-    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt, email: users.email })
+    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt, email: users.email, role: users.role, suspenduLe: users.suspenduLe })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
     .where(eq(sessions.id, token));
 
-  if (!row) return null;
+  if (!row || row.suspenduLe) return null;
 
   if (row.expiresAt.getTime() < Date.now()) {
     await supprimerSession(token);
     return null;
   }
 
-  return { id: row.userId, email: row.email };
+  return { id: row.userId, email: row.email, role: row.role };
 }
 
 export async function supprimerSession(token: string): Promise<void> {
@@ -69,7 +74,8 @@ export async function effacerCookieSession(): Promise<void> {
   store.delete(NOM_COOKIE);
 }
 
-export async function getSession(): Promise<{ user: { id: number; email: string } } | null> {
+/** Lue une seule fois par page, même si l'en-tête et la page la demandent. */
+export const getSession = cache(async (): Promise<{ user: Utilisateur } | null> => {
   const store = await cookies();
   const token = store.get(NOM_COOKIE)?.value;
   if (!token) return null;
@@ -78,4 +84,4 @@ export async function getSession(): Promise<{ user: { id: number; email: string 
   if (!user) return null;
 
   return { user };
-}
+});

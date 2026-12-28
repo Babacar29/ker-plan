@@ -1,75 +1,112 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
-import { obtenirPlanReference, ratioPiece } from "@/lib/banque-plans";
-import { PieceEditor } from "@/components/banque-plans/piece-editor";
-import { relancerExtractionAction, validerPlanReferenceAction } from "@/app/banque-plans/actions";
-import { ArrowLeft } from "lucide-react";
+import { notFound } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
+import { exigerSession } from "@/lib/acces";
+import { obtenirPlanReference, planVisible } from "@/lib/banque-plans";
+import { validerPlanReferenceAction } from "@/app/banque-plans/actions";
+import { calculerCout } from "@/lib/cost-engine";
+import { CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, libelleNiveaux, nombre } from "@/lib/format";
+import { urlMaquettePlan } from "@/lib/url-maquette";
+import { chargerCatalogues } from "@/lib/params";
+import { calculerMetre, resumerPlan } from "@/lib/plan-vectoriel/metre";
+import { RenommerPlan } from "@/components/banque-plans/renommer-plan";
+import { SupprimerPlan } from "@/components/banque-plans/supprimer-plan";
+import { Panneau } from "@/components/panneau";
+import { Reperes, SceneMaison } from "@/components/scene-maison";
+import { Button } from "@/components/ui/button";
 
-export default async function BanquePlanDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const session = await getSession();
-  if (!session) redirect("/login");
+export default async function BanquePlanDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const admin = (await exigerSession()).role === "admin";
 
   const { id } = await params;
-  const idNombre = Number(id);
-  const resultat = await obtenirPlanReference(idNombre);
-  if (!resultat) notFound();
+  const ligne = await obtenirPlanReference(Number(id));
+  if (!ligne || !planVisible(ligne, admin)) notFound();
 
-  const { plan, pieces } = resultat;
-  const extractionEchouee = plan.empriseM2 === null;
+  const plan = ligne.planVectoriel;
+  const nom = ligne.nom ?? ligne.source ?? `Plan ${ligne.id}`;
+  const outils = admin && (
+    <div className="flex gap-1 rounded-[14px] bg-background p-1">
+      <RenommerPlan id={ligne.id} nom={nom} />
+      <SupprimerPlan id={ligne.id} nom={nom} />
+    </div>
+  );
+
+  if (!plan) {
+    return (
+      <Panneau titre={nom}>
+        <p className="text-[17px]">Ancien plan, enregistré comme simple image. Il doit être tracé puis importé pour servir à un projet.</p>
+        {ligne.imageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={ligne.imageUrl} alt="Plan d'origine" className="max-h-[70dvh] rounded-lg border border-border" />
+        )}
+        {outils}
+      </Panneau>
+    );
+  }
+
+  const valide = ligne.statut === "valide";
+  const resume = resumerPlan(plan);
+  const prix = calculerCout(CHOIX_DEFAUT, await chargerCatalogues(), calculerMetre(plan)).totalFcfa;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-12">
-      <Link
-        href="/banque-plans"
-        className="mb-6 inline-flex items-center gap-2 text-[17px] text-primary transition-colors hover:underline"
-      >
-        <ArrowLeft className="size-4" /> Retour
-      </Link>
+    <SceneMaison
+      plan={plan}
+      url={urlMaquettePlan(ligne.id)}
+      retour={{ href: "/banque-plans", libelle: "Catalogue" }}
+      titre={nom}
+      detail={`${formaterM2(resume.empriseM2)} au sol, ${libelleChambres(resume.nbChambres)}`}
+      outils={outils}
+      fondInitial={!valide}
+    >
+      <p className="text-sm text-muted-foreground">Coût estimé</p>
+      <p className="mt-0.5 text-[38px] leading-tight font-bold tracking-[-0.025em] whitespace-nowrap tabular-nums">{formaterFcfa(prix)}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Avec des parpaings et un toit en dalle.</p>
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={plan.imageUrl} alt="Plan de référence" className="mb-6 max-h-96 rounded-xl border border-border" />
-
-      {extractionEchouee ? (
-        <div className="mb-6 rounded-xl border border-destructive p-4">
-          <p className="text-[15px] text-destructive mb-3">Extraction échouée.</p>
-          <form action={relancerExtractionAction.bind(null, plan.id, plan.imageUrl)}>
-            <button type="submit" className="text-[15px] text-primary hover:underline">
-              Réessayer
-            </button>
-          </form>
+      {!valide && (
+        <div className="mt-5 rounded-[14px] bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4" aria-hidden="true" /> À relire avant de valider</p>
+          <p className="mt-1">Ouvre le plan coté pour comparer le tracé avec l&apos;image d&apos;origine.</p>
+          {(ligne.avertissements?.length ?? 0) > 0 && (
+            <ul className="mt-2 list-disc pl-5">{ligne.avertissements!.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          )}
         </div>
-      ) : (
-        <>
-          <p className="text-[15px] text-muted-foreground mb-4">
-            Emprise {plan.empriseM2} m² — {plan.largeurM}m x {plan.profondeurM}m — {plan.nbNiveaux} niveau(x)
-          </p>
-
-          <div className="space-y-2 mb-6">
-            {pieces.map((piece) => (
-              <PieceEditor key={piece.id} piece={piece} ratio={ratioPiece(piece, plan)} />
-            ))}
-          </div>
-
-          {plan.statut === "brouillon" && (
-            <form action={validerPlanReferenceAction.bind(null, plan.id)}>
-              <button
-                type="submit"
-                className="rounded-md bg-primary px-4 py-2 text-[15px] font-medium text-primary-foreground hover:opacity-90"
-              >
-                Valider
-              </button>
-            </form>
-          )}
-          {plan.statut === "valide" && (
-            <p className="text-[15px] font-medium text-foreground">Statut : validé</p>
-          )}
-        </>
       )}
-    </div>
+      {valide ? (
+        <Button size="lg" className="mt-5 w-full" nativeButton={false} render={<Link href={`/nouveau?plan=${ligne.id}`}>Choisir cette maison</Link>} />
+      ) : (
+        <form action={validerPlanReferenceAction.bind(null, ligne.id)}>
+          <Button type="submit" size="lg" className="mt-5 w-full">Valider ce plan</Button>
+        </form>
+      )}
+
+      <div className="mt-6 border-t border-border pt-5">
+        <Reperes
+          faits={[
+            ["Dimensions", `${nombre(resume.largeurM, 2)} × ${nombre(resume.profondeurM, 2)} m`],
+            ["Niveaux", libelleNiveaux(resume.nbNiveaux)],
+            ...(ligne.source ? [["Auteur", ligne.source] as [string, string]] : []),
+          ]}
+        />
+      </div>
+      {plan.niveaux.map((n) => (
+        <table key={n.id} className="mt-6 w-full text-[15px]">
+          <caption className="pb-2 text-left text-[17px] font-semibold tracking-tight">{plan.niveaux.length > 1 ? n.nom : "Pièces"}</caption>
+          <thead className="sr-only">
+            <tr><th>Pièce</th><th>Surface</th></tr>
+          </thead>
+          <tbody>
+            {n.pieces.map((p) => (
+              <tr key={p.id} className="border-t border-border">
+                <td className="py-2">
+                  {p.nom}
+                  {p.type === "autre" && <span className="block text-[13px] text-amber-800">Type de pièce non reconnu</span>}
+                </td>
+                <td className="py-2 text-right whitespace-nowrap text-muted-foreground tabular-nums">{nombre(p.surfaceNetteM2, 1)} m²</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </SceneMaison>
   );
 }
