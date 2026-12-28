@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleUserRound, House, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { CircleUserRound, House, LayoutGrid, LogOut, SlidersHorizontal } from "lucide-react";
+import { logoutAction } from "@/app/actions";
 import { LogoMark } from "@/components/logo";
 
 const ADMIN = { href: "/admin", libelle: "Admin", sections: ["/admin"], Icone: SlidersHorizontal };
@@ -29,28 +30,41 @@ export function Menu({ admin }: { admin: boolean }) {
     <nav
       data-menu
       aria-label="Principale"
-      className="fixed z-40 flex bg-background max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-border max-md:px-2 max-md:pt-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:top-4 md:left-4 md:w-28 md:flex-col md:gap-1 md:rounded-[22px] md:p-2 md:ring-1 md:ring-foreground/8 max-md:flex-wrap md:max-h-[calc(100dvh-2rem)] md:overflow-y-auto ascenseur-fin"
+      className="fixed z-40 flex bg-background max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-border max-md:px-2 max-md:pt-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:top-4 md:left-4 md:w-28 md:flex-col md:gap-1 md:rounded-[22px] md:p-2 md:ring-1 md:ring-foreground/8 max-md:flex-wrap md:max-h-[calc(100dvh-2rem)]"
     >
-      <Link href="/" aria-label="Kër Plan, accueil" className="flex justify-center rounded-[14px] py-2 text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:hidden">
-        <LogoMark className="size-9" />
-      </Link>
-      {[...LIENS, ...(admin ? [ADMIN] : [])].map(({ href, libelle, sections, Icone }) => {
-        const actif = chemin === href || sections.some((s) => chemin.startsWith(s));
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={!actif ? undefined : chemin === href ? "page" : true}
-            className={`flex flex-col items-center justify-center gap-1 rounded-[14px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-15 max-md:min-w-19 max-md:px-2 md:h-17 md:shrink-0 ${
-              actif ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Icone className="size-5.5" aria-hidden="true" />
-            {libelle}
-          </Link>
-        );
-      })}
-      {admin && chemin.startsWith("/admin") && <SousMenuAdmin chemin={chemin} />}
+      {/* Fenêtre basse : les liens défilent, la déconnexion reste en vue. */}
+      <div className="ascenseur-fin max-md:contents md:flex md:min-h-0 md:flex-col md:gap-1 md:overflow-y-auto">
+        <Link href="/" aria-label="Kër Plan, accueil" className="flex justify-center rounded-[14px] py-2 text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:hidden">
+          <LogoMark className="size-9" />
+        </Link>
+        {[...LIENS, ...(admin ? [ADMIN] : [])].map(({ href, libelle, sections, Icone }) => {
+          const actif = chemin === href || sections.some((s) => chemin.startsWith(s));
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={!actif ? undefined : chemin === href ? "page" : true}
+              className={`flex flex-col items-center justify-center gap-1 rounded-[14px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-15 max-md:min-w-19 max-md:px-2 md:h-17 md:shrink-0 ${
+                actif ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <Icone className="size-5.5" aria-hidden="true" />
+              {libelle}
+            </Link>
+          );
+        })}
+        {admin && chemin.startsWith("/admin") && <SousMenuAdmin chemin={chemin} />}
+      </div>
+      {/* Sur téléphone, la déconnexion est dans Compte. */}
+      <form action={logoutAction} className="shrink-0 border-t border-border pt-1 max-md:hidden">
+        <button
+          type="submit"
+          className="flex h-15 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] text-[13px] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        >
+          <LogOut className="size-5" aria-hidden="true" />
+          Se déconnecter
+        </button>
+      </form>
     </nav>
   );
 }
