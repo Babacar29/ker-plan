@@ -1,3 +1,4 @@
+import { coinsMeuble, distanceMeuble, meublerNiveau, PAS_SOL_M, type Meuble } from "./meubles";
 import type { Niveau, Piece, PlanVectoriel, Point } from "./types";
 import { decouperMur, prolongements } from "./decoupe";
 import { ajoute, boiteEnglobante, distance, intersectionSegments, mul, normaleGauche, pointDansPolygone, pointEtiquette, projeterSurSegment, scalaire, sous, unitaire } from "./geometrie";
@@ -8,7 +9,7 @@ import { ajoute, boiteEnglobante, distance, intersectionSegments, mul, normaleGa
  * et l'angle croît vers la gauche.
  */
 
-const PAS_M = 0.15;
+const PAS_M = PAS_SOL_M;
 /** Demi-largeur du visiteur : assez fin pour une porte de 60 cm. */
 const RAYON_M = 0.2;
 const HAUTEUR_CORPS_M = 1.8;
@@ -20,6 +21,8 @@ const ARRET_S = 5;
 const BALAYAGE_RAD = 0.5;
 const PETITE_PIECE_M2 = 8;
 const PITCH_MAX_RAD = 1.2;
+/** Regard naturel : un peu vers le bas, sur les meubles plutôt que le plafond. */
+const PITCH_REPOS_RAD = -0.14;
 /** Largeur du regard prise en compte pour choisir un point de vue. */
 const CHAMP_RAD = (80 * Math.PI) / 180;
 
@@ -51,8 +54,10 @@ export class Terrain {
   private readonly battants: { a: Point; b: Point }[];
   /** Cases au ras d'un battant ouvert : on les contourne si possible, sans quoi une porte étroite serait fermée. */
   private readonly genes: Uint8Array;
+  /** Ce qui arrête le regard dans une pièce : battants de porte et meubles hauts. */
+  private readonly ecrans: { a: Point; b: Point }[];
 
-  constructor(niveau: Niveau) {
+  constructor(niveau: Niveau, meubles: Meuble[] = []) {
     const boite = boiteEnglobante(niveau.pieces.flatMap((p) => p.contour));
     this.origine = { x: boite.minX, y: boite.minY };
     this.colonnes = Math.ceil((boite.maxX - boite.minX) / PAS_M) + 1;
@@ -69,11 +74,17 @@ export class Terrain {
     });
     this.battants = battantsOuverts(niveau);
     this.genes = new Uint8Array(this.libres.length);
+    const encombrants = meubles.filter((m) => m.type !== "tapis");
+    this.ecrans = [
+      ...this.battants,
+      ...encombrants.filter((m) => m.hauteurM > 1).flatMap((m) => coinsMeuble(m).map((a, i, coins) => ({ a, b: coins[(i + 1) % 4] }))),
+    ];
     for (let c = 0; c < this.libres.length; c++) {
       const p = this.point(c);
       const dedans = niveau.pieces.some((s) => pointDansPolygone(p, s.contour)) && !niveau.escaliers.some((e) => pointDansPolygone(p, e.emprise));
       const libre =
         dedans &&
+        encombrants.every((m) => distanceMeuble(p, m) >= RAYON_M) &&
         obstacles.every((o) => {
           const v = sous(p, o.a);
           const s = scalaire(v, o.u);
@@ -83,6 +94,32 @@ export class Terrain {
         });
       this.libres[c] = libre ? 1 : 0;
       this.genes[c] = this.battants.some((v) => projeterSurSegment(p, v.a, v.b).d < RAYON_M) ? 1 : 0;
+    }
+    this.fermerRecoins(niveau.pieces);
+  }
+
+  /** Dans chaque pièce, seul compte le sol d'un seul tenant : on ne se retrouve pas coincé derrière un meuble. */
+  private fermerRecoins(pieces: Piece[]): void {
+    const zone = new Int32Array(this.libres.length).fill(-1);
+    const tailles: number[] = [];
+    for (let depart = 0; depart < this.libres.length; depart++) {
+      if (!this.libres[depart] || zone[depart] >= 0) continue;
+      const cases = [depart];
+      zone[depart] = tailles.length;
+      for (const c of cases) {
+        const i = c % this.colonnes;
+        for (const v of [i > 0 ? c - 1 : -1, i < this.colonnes - 1 ? c + 1 : -1, c - this.colonnes, c + this.colonnes]) {
+          if (!this.libres[v] || zone[v] >= 0) continue;
+          zone[v] = tailles.length;
+          cases.push(v);
+        }
+      }
+      tailles.push(cases.length);
+    }
+    for (const piece of pieces) {
+      const cases = [...zone.keys()].filter((c) => zone[c] >= 0 && pointDansPolygone(this.point(c), piece.contour));
+      const principale = cases.reduce((z, c) => (z < 0 || tailles[zone[c]] > tailles[z] ? zone[c] : z), -1);
+      for (const c of cases) if (zone[c] !== principale) this.libres[c] = 0;
     }
   }
 
@@ -124,14 +161,11 @@ export class Terrain {
     return points;
   }
 
-  /** Distance vue dans une direction, jusqu'au mur de la pièce ou à un battant de porte. */
-  portee(p: Point, cap: number, contour: Point[]): number {
-    const loin = ajoute(p, { x: -Math.sin(cap) * 30, y: -Math.cos(cap) * 30 });
-    const aretes = contour.map((a, i) => ({ a, b: contour[(i + 1) % contour.length] }));
-    return Math.min(30, ...[...aretes, ...this.battants].flatMap(({ a, b }) => {
-      const x = intersectionSegments(p, loin, a, b);
-      return x ? [distance(p, x.p)] : [];
-    }));
+  /** Ce que l'on voit autour de soi dans une pièce : ses murs, les battants et les meubles hauts. */
+  contoursVus(contour: Point[]): { a: Point; b: Point }[] {
+    const boite = boiteEnglobante(contour);
+    const dedans = (p: Point) => p.x > boite.minX - 0.3 && p.x < boite.maxX + 0.3 && p.y > boite.minY - 0.3 && p.y < boite.maxY + 0.3;
+    return [...contour.map((a, i) => ({ a, b: contour[(i + 1) % contour.length] })), ...this.ecrans.filter((e) => dedans(e.a) && dedans(e.b))];
   }
 
   degage(a: Point, b: Point): boolean {
@@ -264,12 +298,22 @@ function entree(niveau: Niveau, terrain: Terrain): { piece: Piece; position: Poi
  */
 function pointDeVue(piece: Piece, terrain: Terrain, arrivee: Point): { position: Point; cap: number } | null {
   const RAYONS = 36;
+  const vus = terrain.contoursVus(piece.contourNet);
+  const portee = (p: Point, cap: number) => {
+    const loin = ajoute(p, { x: -Math.sin(cap) * 30, y: -Math.cos(cap) * 30 });
+    let d = 30;
+    for (const { a, b } of vus) {
+      const x = intersectionSegments(p, loin, a, b);
+      if (x) d = Math.min(d, distance(p, x.p));
+    }
+    return d;
+  };
   const parRegard = Math.round((RAYONS * CHAMP_RAD) / (2 * Math.PI));
   let meilleur: { position: Point; cap: number } | null = null;
   let max = 0;
   // Contour intérieur : ni un seuil de porte, ni l'épaisseur d'un mur ne sont de bons points de vue.
   for (const position of terrain.pointsDans(piece.contourNet)) {
-    const portees = Array.from({ length: RAYONS }, (_, k) => terrain.portee(position, (k * 2 * Math.PI) / RAYONS, piece.contourNet));
+    const portees = Array.from({ length: RAYONS }, (_, k) => portee(position, (k * 2 * Math.PI) / RAYONS));
     const proximite = 1 / (1 + 0.12 * distance(position, arrivee));
     for (let k = 0; k < RAYONS; k++) {
       let vu = 0;
@@ -328,6 +372,8 @@ export function etapesVisite(plan: PlanVectoriel, terrains: Terrain[]): EtapeVis
 
 /** Le visiteur : sa position, son regard, et la visite en cours. L'affichage appelle `avancer` à chaque image. */
 export class Visiteur {
+  /** Meubles de chaque niveau. */
+  readonly meubles: Meuble[][];
   readonly terrains: Terrain[];
   readonly etapes: EtapeVisite[];
   indexEtape = 0;
@@ -335,7 +381,7 @@ export class Visiteur {
   position: Point = { x: 0, y: 0 };
   cap = 0;
   /** Inclinaison du regard : positive vers le haut. */
-  pitch = 0;
+  pitch = PITCH_REPOS_RAD;
   /** Enchaîne les pièces sans intervention. */
   automatique = false;
   /** Change à chaque arrivée directe : la réalité augmentée repose alors la maison autour de la personne. */
@@ -348,7 +394,8 @@ export class Visiteur {
   private vitesse = VITESSE_M_S;
 
   constructor(plan: PlanVectoriel) {
-    this.terrains = plan.niveaux.map((n) => new Terrain(n));
+    this.meubles = plan.niveaux.map(meublerNiveau);
+    this.terrains = plan.niveaux.map((n, i) => new Terrain(n, this.meubles[i]));
     this.etapes = etapesVisite(plan, this.terrains);
     this.poser(0);
   }
@@ -371,7 +418,7 @@ export class Visiteur {
   poser(index: number): void {
     const e = this.etapes[index];
     if (!e) return;
-    Object.assign(this, { indexEtape: index, indexNiveau: e.indexNiveau, position: { ...e.position }, cap: e.cap, pitch: 0, arret: 0 });
+    Object.assign(this, { indexEtape: index, indexNiveau: e.indexNiveau, position: { ...e.position }, cap: e.cap, pitch: PITCH_REPOS_RAD, arret: 0 });
     this.nbPoses++;
     this.regardLibre = false;
     this.route = [];
@@ -463,7 +510,7 @@ export class Visiteur {
       const max = ROTATION_RAD_S * dt;
       // Ralentit en approchant de la direction visée, pour un regard sans à-coups.
       this.cap += Math.max(-max, Math.min(max, ecart * Math.min(1, dt * 4)));
-      this.pitch *= Math.max(0, 1 - dt * 2);
+      this.pitch += (PITCH_REPOS_RAD - this.pitch) * Math.min(1, dt * 2);
     }
     if (!this.automatique || enRoute || this.arret < ARRET_S) return false;
     // Dit une seule fois : le passage à la suite peut prendre le temps d'un fondu.

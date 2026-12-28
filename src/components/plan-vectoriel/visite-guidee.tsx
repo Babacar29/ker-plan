@@ -13,6 +13,7 @@ import { pointDansPolygone } from "@/lib/plan-vectoriel/geometrie";
 import type { Piece, PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { Visiteur } from "@/lib/plan-vectoriel/visite";
 import { VignettePlan } from "./vignette-plan";
+import { Meubles3D } from "./meubles-3d";
 import { creerMateriaux, Niveau3D } from "./vue-3d";
 
 const HAUTEUR_YEUX_M = 1.6;
@@ -176,6 +177,9 @@ function Scene({
         <group position={[-centre.x, 0, -centre.y]}>
           {plan.niveaux.map((n) => (
             <Niveau3D key={n.id} niveau={n} dessous={plan.niveaux[n.index - 1]} dessus={plan.niveaux[n.index + 1]} coupe={false} plafonds visite m={m} />
+          ))}
+          {plan.niveaux.map((n, i) => (
+            <Meubles3D key={n.id} meubles={visiteur.meubles[i]} solM={n.elevationM} />
           ))}
         </group>
         {!enRA && (
