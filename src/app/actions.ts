@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { modeBriquesEnum, standingEnum, typeStructureEnum, typeToitureEnum, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { creerProjet, supprimerProjet, modifierProjet, dupliquerProjet, type CreationProjet } from "@/lib/projets";
+import { creerProjet, supprimerProjet, modifierProjet, dupliquerProjet, ErreurProjet, type CreationProjet } from "@/lib/projets";
 import { mettreAJourPrixMateriau, mettreAJourForfaitMainOeuvre, mettreAJourRatio } from "@/lib/params";
 import {
   hashMotDePasse,
@@ -19,11 +19,38 @@ import {
   getSession,
 } from "@/lib/auth";
 
-export async function creerProjetAction(input: CreationProjet) {
+const SchemaProjet = z.object({
+  nom: z.string().trim().min(1, "Donne un nom à ton projet."),
+  surfaceTerrainM2: z.number().positive("Surface du terrain invalide."),
+  typeStructure: z.enum(typeStructureEnum.enumValues),
+  typeToiture: z.enum(typeToitureEnum.enumValues),
+  standing: z.enum(standingEnum.enumValues),
+  modeBriques: z.enum(modeBriquesEnum.enumValues),
+  planReferenceId: z.number().int().nullable(),
+});
+
+/** Exécute une écriture de projet ; un refus métier devient un message, le reste remonte. */
+async function ecrireProjet<T>(
+  input: CreationProjet,
+  ecrire: (valide: CreationProjet) => Promise<T>
+): Promise<{ resultat: T } | { erreur: string }> {
+  const parsed = SchemaProjet.safeParse(input);
+  if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? "Formulaire invalide" };
+  try {
+    return { resultat: await ecrire(parsed.data) };
+  } catch (e) {
+    if (e instanceof ErreurProjet) return { erreur: e.message };
+    throw e;
+  }
+}
+
+export async function creerProjetAction(input: CreationProjet): Promise<{ erreur: string }> {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const projet = await creerProjet(input, session.user.id);
+  const r = await ecrireProjet(input, (valide) => creerProjet(valide, session.user.id));
+  if ("erreur" in r) return r;
+  const projet = r.resultat;
   revalidatePath("/");
   redirect(`/projets/${projet.id}`);
 }
@@ -48,11 +75,12 @@ export async function supprimerProjetAction(id: number) {
   redirect("/");
 }
 
-export async function modifierProjetAction(id: number, input: CreationProjet) {
+export async function modifierProjetAction(id: number, input: CreationProjet): Promise<{ erreur: string }> {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  await modifierProjet(id, input, session.user.id);
+  const r = await ecrireProjet(input, (valide) => modifierProjet(id, valide, session.user.id));
+  if ("erreur" in r) return r;
   revalidatePath("/");
   revalidatePath(`/projets/${id}`);
   redirect(`/projets/${id}`);

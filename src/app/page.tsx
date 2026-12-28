@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Logo } from "@/components/logo";
-import { Plus, Settings, Home as HomeIcon, LogOut } from "lucide-react";
+import { LayoutTemplate, Plus, Settings, Home as HomeIcon, LogOut } from "lucide-react";
 
 const LABEL_STRUCTURE: Record<string, string> = {
   parpaing: "Parpaing",
@@ -30,6 +30,16 @@ export default async function DashboardPage() {
           <h1 className="text-[34px] font-semibold tracking-tight text-foreground">Tes projets</h1>
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={
+              <Link href="/banque-plans">
+                <LayoutTemplate className="size-4" />
+                Catalogue de plans
+              </Link>
+            }
+          />
           <Button
             variant="outline"
             nativeButton={false}
@@ -65,7 +75,7 @@ export default async function DashboardPage() {
             <div>
               <p className="font-semibold text-foreground">Aucun projet pour l&apos;instant</p>
               <p className="text-sm text-muted-foreground">
-                Réponds à un questionnaire, on génère le plan et le devis.
+                Choisis un plan du catalogue, on calcule le devis.
               </p>
             </div>
             <Button

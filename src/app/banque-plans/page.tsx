@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { listerPlansReference } from "@/lib/banque-plans";
-import { UploadForm } from "@/components/banque-plans/upload-form";
+import { ImportForm } from "@/components/banque-plans/import-form";
 import { supprimerPlanReferenceAction } from "@/app/banque-plans/actions";
 import { ArrowLeft } from "lucide-react";
 
@@ -24,10 +24,10 @@ export default async function BanquePlansPage() {
         Banque de plans
       </h1>
       <p className="text-[17px] text-muted-foreground mb-8">
-        Uploade des plans réels pour alimenter la future banque de référence.
+        Importe un plan tracé, relis-le, puis valide-le : il sera proposé à la création d&apos;un projet.
       </p>
 
-      <UploadForm />
+      <ImportForm />
 
       <ul className="mt-8 space-y-3">
         {plans.map((plan) => (
@@ -37,9 +37,13 @@ export default async function BanquePlansPage() {
           >
             <Link href={`/banque-plans/${plan.id}`} className="flex-1">
               <p className="text-[15px] font-medium text-foreground">
-                {plan.source ?? "Sans source"} — {plan.empriseM2 ? `${plan.empriseM2} m²` : "en cours d'analyse"}
+                {plan.nom ?? plan.source ?? `Plan ${plan.id}`}
+                {plan.empriseM2 && ` · ${Number(plan.empriseM2).toLocaleString("fr-FR")} m²`}
               </p>
-              <p className="text-[13px] text-muted-foreground">{plan.statut}</p>
+              <p className="text-[13px] text-muted-foreground">
+                {!plan.planVectoriel ? "Ancienne image, à tracer" : plan.statut === "valide" ? "Validé" : "À relire"}
+                {plan.nom && plan.source ? ` · ${plan.source}` : ""}
+              </p>
             </Link>
             <form action={supprimerPlanReferenceAction.bind(null, plan.id)}>
               <button type="submit" className="text-[13px] text-destructive hover:underline">

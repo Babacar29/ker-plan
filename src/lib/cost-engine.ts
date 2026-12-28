@@ -1,4 +1,5 @@
 import type { Materiau, MainOeuvre, RatioConstruction, Projet } from "@/db/schema";
+import type { Metre } from "@/lib/plan-vectoriel/metre";
 
 export type LigneCout = {
   cle: string;
@@ -24,38 +25,31 @@ type Catalogues = {
 };
 
 /**
- * Calcule un métré approximatif (ratios ajustables, pas de plan détaillé
- * pièce par pièce) puis applique les prix courants des catalogues. Ne lit
- * jamais un coût stocké : toujours recalculé à partir des paramètres actuels
+ * Applique les prix courants des catalogues aux quantités du projet. Les
+ * surfaces sont mesurées sur le plan vectoriel (`metre`) ; seuls les ratios de
+ * matériaux par m² ou m³ restent des réglages. Ne lit jamais un coût stocké : toujours recalculé
  * pour qu'un changement de prix se répercute instantanément sur tous les projets.
  */
-export function calculerCout(projet: Projet, catalogues: Catalogues): EstimationCout {
+export function calculerCout(projet: Pick<Projet, "typeToiture" | "modeBriques">, catalogues: Catalogues, metre: Metre): EstimationCout {
   const prix = indexer(catalogues.materiaux, (m) => m.cle, (m) => Number(m.prixUnitaireFcfa));
   const ratio = indexer(catalogues.ratios, (r) => r.cle, (r) => Number(r.valeur));
   const libelleMateriau = indexer(catalogues.materiaux, (m) => m.cle, (m) => m.libelle);
   const uniteMateriau = indexer(catalogues.materiaux, (m) => m.cle, (m) => m.unite);
 
-  const surfaceEmpriseM2 = Number(projet.surfaceBatieM2);
-  const nbNiveaux = projet.nbNiveaux;
-  const surfaceHabitableTotaleM2 = surfaceEmpriseM2 * nbNiveaux;
-
-  const hauteurMurM = ratio("hauteur_mur_standard_m") ?? 3;
-  const mlMurParM2 = ratio("ratio_mur_perimetre_par_m2_batie") ?? 0.9;
-  const surfaceMurTotaleM2 = mlMurParM2 * surfaceEmpriseM2 * nbNiveaux * hauteurMurM;
+  const { surfaceConstruiteM2, surfaceToitureM2, surfaceMursM2, surfaceSolsM2 } = metre;
 
   const epaisseurDalleM = ratio("epaisseur_dalle_m") ?? 0.12;
-  const nbDalles = nbNiveaux + (projet.typeToiture === "dalle_beton" ? 1 : 0);
-  const volumeBetonM3 = surfaceEmpriseM2 * epaisseurDalleM * nbDalles;
+  const surfaceDallesM2 = surfaceConstruiteM2 + (projet.typeToiture === "dalle_beton" ? surfaceToitureM2 : 0);
+  const volumeBetonM3 = surfaceDallesM2 * epaisseurDalleM;
 
   const briquesParM2Mur = ratio("briques_par_m2_mur") ?? 60;
-  const nbBriques = surfaceMurTotaleM2 * briquesParM2Mur;
+  const nbBriques = surfaceMursM2 * briquesParM2Mur;
 
   const sacsCimentBase = volumeBetonM3 * (ratio("sacs_ciment_par_m3_beton") ?? 7);
   const majorationJoints = ratio("majoration_sacs_ciment_joints_murs") ?? 0.2;
   const sacsCiment = sacsCimentBase * (1 + majorationJoints);
 
-  const litresPeinture = surfaceMurTotaleM2 * (ratio("litres_peinture_par_m2_mur") ?? 0.3);
-  const surfaceCarrelageM2 = surfaceHabitableTotaleM2;
+  const litresPeinture = surfaceMursM2 * (ratio("litres_peinture_par_m2_mur") ?? 0.3);
 
   const postesMateriaux: LigneCout[] = [];
 
@@ -71,18 +65,18 @@ export function calculerCout(projet: Projet, catalogues: Catalogues): Estimation
 
   postesMateriaux.push(ligne("sable_m3", libelleMateriau, uniteMateriau, prix, volumeBetonM3 * 0.5));
   postesMateriaux.push(ligne("gravier_m3", libelleMateriau, uniteMateriau, prix, volumeBetonM3 * 0.8));
-  postesMateriaux.push(ligne("carrelage_m2_moyen", libelleMateriau, uniteMateriau, prix, surfaceCarrelageM2));
+  postesMateriaux.push(ligne("carrelage_m2_moyen", libelleMateriau, uniteMateriau, prix, surfaceSolsM2));
   postesMateriaux.push(ligne("peinture_litre", libelleMateriau, uniteMateriau, prix, litresPeinture));
 
   if (projet.typeToiture === "tole_bac_alu") {
     const surfaceParFeuille = ratio("surface_par_feuille_tole_m2") ?? 3;
-    postesMateriaux.push(ligne("tole_bac_alu_feuille", libelleMateriau, uniteMateriau, prix, surfaceEmpriseM2 / surfaceParFeuille));
+    postesMateriaux.push(ligne("tole_bac_alu_feuille", libelleMateriau, uniteMateriau, prix, surfaceToitureM2 / surfaceParFeuille));
   }
 
   const postesMainOeuvre: LigneCout[] = catalogues.mainOeuvre
     .filter((m) => m.corpsMetier !== "fabrication_briques" || projet.modeBriques === "fabrique")
     .map((m) => {
-      const surfaceApplicable = m.corpsMetier === "fabrication_briques" ? surfaceMurTotaleM2 : surfaceHabitableTotaleM2;
+      const surfaceApplicable = m.corpsMetier === "fabrication_briques" ? surfaceMursM2 : surfaceConstruiteM2;
       const total = Number(m.forfaitFcfaM2) * surfaceApplicable;
       return {
         cle: m.corpsMetier,

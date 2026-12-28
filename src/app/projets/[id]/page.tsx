@@ -4,12 +4,12 @@ import { getSession } from "@/lib/auth";
 import { obtenirProjet } from "@/lib/projets";
 import { chargerCatalogues } from "@/lib/params";
 import { calculerCout, type LigneCout } from "@/lib/cost-engine";
-import type { Plan } from "@/lib/plan-generator";
-import { Scene3D } from "@/components/plan-3d/scene-3d";
+import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
+import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
 import { ProjetActions } from "@/components/projet-actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Building2, LayoutGrid, Ruler, Boxes, HardHat } from "lucide-react";
+import { ArrowLeft, Building2, LayoutGrid, Ruler, HardHat } from "lucide-react";
 
 function formaterFcfa(montant: number): string {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Math.round(montant)) + " FCFA";
@@ -33,13 +33,13 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
 
   const { id } = await params;
   const projet = await obtenirProjet(Number(id), session.user.id);
-  if (!projet || !projet.planGenere) notFound();
+  if (!projet) notFound();
 
-  const catalogues = await chargerCatalogues();
-  const estimation = calculerCout(projet, catalogues);
-  const plan = projet.planGenere as Plan;
+  const plan = projet.planGenere;
+  if (!estPlanVectoriel(plan)) return <ProjetSansPlan id={projet.id} nom={projet.nom} />;
 
-  const surfaceHabitable = Number(projet.surfaceBatieM2) * projet.nbNiveaux;
+  const estimation = calculerCout(projet, await chargerCatalogues(), calculerMetre(plan));
+  const surfaceHabitable = resumerPlan(plan).surfaceHabitableM2;
 
   return (
     <div className="min-h-dvh bg-[#f5f5f7]">
@@ -55,7 +55,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
         <div className="mb-8 flex flex-col gap-4 border-b border-border pb-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-              Plan généré
+              {plan.nom}
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[40px]">{projet.nom}</h1>
           </div>
@@ -78,15 +78,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <Card className="overflow-hidden p-0">
-            <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3">
-              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <Boxes className="size-4 text-primary" />
-                Aperçu 3D
-              </div>
-            </div>
-            <div className="h-[480px] bg-card">
-              <Scene3D plan={plan} />
-            </div>
+            <VisionneusePlan plan={plan} />
           </Card>
 
           <Card>
@@ -114,7 +106,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
                 <span className="text-primary">{formaterFcfa(estimation.totalFcfa)}</span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Estimation par ratios, ±15-20%. Ajustable dans{" "}
+                Surfaces mesurées sur le plan. Prix et ratios de matériaux ajustables dans{" "}
                 <Link href="/parametres" className="font-medium text-primary underline-offset-2 hover:underline">
                   Paramètres
                 </Link>
@@ -124,6 +116,22 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
           </Card>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Projet d'avant les plans vectoriels : il faut lui choisir un plan du catalogue. */
+function ProjetSansPlan({ id, nom }: { id: number; nom: string }) {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-6 py-12">
+      <Link href="/" className="mb-6 inline-flex items-center gap-2 text-[17px] text-primary transition-colors hover:underline">
+        <ArrowLeft className="size-4" /> Retour aux projets
+      </Link>
+      <h1 className="mb-3 text-3xl font-semibold tracking-tight">{nom}</h1>
+      <p className="mb-6 text-muted-foreground">
+        Ce projet utilise un ancien format de plan. Choisis un plan du catalogue pour retrouver la 3D et le devis.
+      </p>
+      <ProjetActions projetId={id} projetNom={nom} />
     </div>
   );
 }

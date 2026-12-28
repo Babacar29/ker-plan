@@ -1,21 +1,18 @@
 import { db } from "@/db";
 import { materiaux, mainOeuvre, ratiosConstruction } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, notInArray } from "drizzle-orm";
+
+/** Réglages de l'ancien devis par ratios : ces surfaces sont désormais mesurées sur le plan. */
+const RATIOS_SANS_EFFET = ["hauteur_mur_standard_m", "ratio_mur_perimetre_par_m2_batie", "ratio_circulation_par_m2_batie"];
 
 /** Point d'accès unique aux catalogues de paramètres — masque Drizzle aux appelants. */
 export async function chargerCatalogues() {
   const [listeMateriaux, listeMainOeuvre, listeRatios] = await Promise.all([
     db.select().from(materiaux),
     db.select().from(mainOeuvre),
-    db.select().from(ratiosConstruction),
+    db.select().from(ratiosConstruction).where(notInArray(ratiosConstruction.cle, RATIOS_SANS_EFFET)),
   ]);
   return { materiaux: listeMateriaux, mainOeuvre: listeMainOeuvre, ratios: listeRatios };
-}
-
-/** Lit un ratio unique par clé — utilisé par le générateur de plan hors du contexte /parametres. */
-export async function obtenirRatio(cle: string): Promise<number | undefined> {
-  const [ratio] = await db.select().from(ratiosConstruction).where(eq(ratiosConstruction.cle, cle));
-  return ratio ? Number(ratio.valeur) : undefined;
 }
 
 export async function mettreAJourPrixMateriau(id: number, prixUnitaireFcfa: number) {

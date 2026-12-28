@@ -8,6 +8,13 @@
       "when": 1788825944585,
       "tag": "0000_bitter_rogue",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798483911760,
+      "tag": "0001_plan_vectoriel",
+      "breakpoints": true
     }
   ]
 }

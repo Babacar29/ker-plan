@@ -1,3 +1,4 @@
+import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { pgTable, serial, text, integer, numeric, jsonb, timestamp, pgEnum } from "drizzle-orm/pg-core";
 
 export const modeBriquesEnum = pgEnum("mode_briques", ["usine", "fabrique"]);
@@ -92,11 +93,19 @@ export const statutPlanReferenceEnum = pgEnum("statut_plan_reference", [
   "valide",
 ]);
 
-/** Un plan de référence ingéré depuis une image (photo/capture d'écran d'un vrai plan). */
+/**
+ * Un plan du catalogue. `planVectoriel` est la source de vérité : l'emprise, les
+ * dimensions et le nombre de niveaux en sont déduits à l'import. Il est nul sur
+ * les anciens plans, extraits d'une image, qui ne peuvent plus servir à un projet.
+ */
 export const plansReference = pgTable("plans_reference", {
   id: serial("id").primaryKey(),
   source: text("source"),
-  imageUrl: text("image_url").notNull(),
+  imageUrl: text("image_url"),
+  nom: text("nom"),
+  planVectoriel: jsonb("plan_vectoriel").$type<PlanVectoriel>(),
+  /** Avertissements de l'import, à relire avant de valider le plan. */
+  avertissements: jsonb("avertissements").$type<string[]>(),
   empriseM2: numeric("emprise_m2", { precision: 10, scale: 2 }),
   largeurM: numeric("largeur_m", { precision: 10, scale: 2 }),
   profondeurM: numeric("profondeur_m", { precision: 10, scale: 2 }),
@@ -105,8 +114,8 @@ export const plansReference = pgTable("plans_reference", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-/** Pièce extraite d'un plan de référence. Type non contraint à TypePiece : le
- * mapping vers les types du générateur se fera en phase 2. */
+/** Ancien format (pièces en rectangles). Plus lu ni écrit par l'application :
+ * la table reste déclarée pour qu'aucune migration ne supprime ses données. */
 export const plansReferencePieces = pgTable("plans_reference_pieces", {
   id: serial("id").primaryKey(),
   planReferenceId: integer("plan_reference_id")
@@ -124,4 +133,3 @@ export const plansReferencePieces = pgTable("plans_reference_pieces", {
 
 export type PlanReference = typeof plansReference.$inferSelect;
 export type NouveauPlanReference = typeof plansReference.$inferInsert;
-export type PlanReferencePiece = typeof plansReferencePieces.$inferSelect;
