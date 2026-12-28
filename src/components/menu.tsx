@@ -29,7 +29,7 @@ export function Menu({ admin }: { admin: boolean }) {
     <nav
       data-menu
       aria-label="Principale"
-      className="fixed z-40 flex bg-background max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-border max-md:px-2 max-md:pt-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:top-4 md:left-4 md:w-23 md:flex-col md:gap-1 md:rounded-[22px] md:p-2 md:ring-1 md:ring-foreground/8 max-md:flex-wrap md:max-h-[calc(100dvh-2rem)] md:overflow-y-auto ascenseur-fin"
+      className="fixed z-40 flex bg-background max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-border max-md:px-2 max-md:pt-2 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:top-4 md:left-4 md:w-28 md:flex-col md:gap-1 md:rounded-[22px] md:p-2 md:ring-1 md:ring-foreground/8 max-md:flex-wrap md:max-h-[calc(100dvh-2rem)] md:overflow-y-auto ascenseur-fin"
     >
       <Link href="/" aria-label="Kër Plan, accueil" className="flex justify-center rounded-[14px] py-2 text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:hidden">
         <LogoMark className="size-9" />
@@ -61,7 +61,7 @@ function SousMenuAdmin({ chemin }: { chemin: string }) {
     <ul
       data-sous-menu
       aria-label="Administration"
-      className="flex max-md:order-first max-md:mb-2 max-md:basis-full md:flex-col md:gap-0.5"
+      className="flex max-md:order-first max-md:mb-2 max-md:basis-full md:mt-1 md:ml-3 md:flex-col md:gap-0.5 md:border-l md:border-input md:pl-1"
     >
       {SOUS_MENU_ADMIN.map(({ href, libelle }) => {
         const actif = href === "/admin" ? chemin === href : chemin.startsWith(href);
@@ -70,7 +70,7 @@ function SousMenuAdmin({ chemin }: { chemin: string }) {
             <Link
               href={href}
               aria-current={actif ? "page" : undefined}
-              className={`flex items-center justify-center rounded-[10px] text-[13px] transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset max-md:h-11 md:h-9 ${
+              className={`flex items-center rounded-[10px] text-[13px] transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset max-md:h-11 max-md:justify-center md:h-9 md:px-1.5 ${
                 actif ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >

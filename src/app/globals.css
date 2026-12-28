@@ -150,7 +150,7 @@ body:has([data-sous-menu]) {
 }
 @media (width >= 48rem) {
   body:has([data-menu]) {
-    --cote: 7.75rem;
+    --cote: 9rem;
     --bas: 0px;
   }
 }
