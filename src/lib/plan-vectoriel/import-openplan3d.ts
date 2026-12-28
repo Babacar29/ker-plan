@@ -98,6 +98,7 @@ const zEscalier = z.object({
   height: z.number().positive().optional().catch(undefined),
   flipped: z.boolean().optional().catch(undefined),
   closedAbove: z.boolean().optional().catch(undefined),
+  secondRunDepth: z.number().positive().optional().catch(undefined),
 });
 
 const zTexte = z.object({ x: z.number(), y: z.number(), text: z.string() });

@@ -18,6 +18,8 @@ export interface EscalierSource {
   stairType: string;
   flipped?: boolean;
   closedAbove?: boolean;
+  /** Extension Ker Plan : longueur de la 2e volée d'un escalier en U, si elle diffère de `depth`. */
+  secondRunDepth?: number;
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -32,7 +34,7 @@ const FORMES: Record<string, FormeEscalier> = {
   winder: "balance",
 };
 
-function regionsLocales(type: string, w: number, d: number): Rect[] {
+function regionsLocales(type: string, w: number, d: number, d2: number): Rect[] {
   switch (type) {
     case "l-shaped":
       return [
@@ -44,7 +46,7 @@ function regionsLocales(type: string, w: number, d: number): Rect[] {
       const run = w * 0.425;
       return [
         { x: -w / 2, y: -d / 2, width: run, height: d },
-        { x: w / 2 - run, y: -d / 2, width: run, height: d },
+        { x: w / 2 - run, y: -d / 2, width: run, height: d2 },
         { x: -w / 2, y: -d / 2 - w * 0.1, width: w, height: w * 0.1 },
       ];
     }
@@ -57,7 +59,7 @@ function regionsLocales(type: string, w: number, d: number): Rect[] {
   }
 }
 
-function voleesLocales(type: string, w: number, d: number, n: number): { runs: Volee[]; landings: Palier[] } {
+function voleesLocales(type: string, w: number, d: number, d2: number, n: number): { runs: Volee[]; landings: Palier[] } {
   const moitie = Math.floor(n / 2);
   const monte = { x: 0, y: -1 };
   switch (type) {
@@ -71,12 +73,14 @@ function voleesLocales(type: string, w: number, d: number, n: number): { runs: V
       };
     case "u-shaped": {
       const run = w * 0.425;
+      // Marches réparties selon la longueur de chaque volée, pour garder le même giron.
+      const premiere = d === d2 ? moitie : Math.min(n - 1, Math.max(1, Math.round((n * d) / (d + d2))));
       return {
         runs: [
-          { start: { x: -w / 2 + run / 2, y: d / 2 }, dir: monte, width: run, length: d, risers: moitie, firstRiser: 0 },
-          { start: { x: w / 2 - run / 2, y: -d / 2 }, dir: { x: 0, y: 1 }, width: run, length: d, risers: n - moitie, firstRiser: moitie },
+          { start: { x: -w / 2 + run / 2, y: d / 2 }, dir: monte, width: run, length: d, risers: premiere, firstRiser: 0 },
+          { start: { x: w / 2 - run / 2, y: -d / 2 }, dir: { x: 0, y: 1 }, width: run, length: d2, risers: n - premiere, firstRiser: premiere },
         ],
-        landings: [{ x: -w / 2, y: -d / 2 - w * 0.1, width: w, height: w * 0.1, atRiser: moitie }],
+        landings: [{ x: -w / 2, y: -d / 2 - w * 0.1, width: w, height: w * 0.1, atRiser: premiere }],
       };
     }
     case "straight":
@@ -104,6 +108,7 @@ export function convertirEscalier(
   const miroir = source.flipped === true && type !== "straight";
   const w = source.width;
   const d = source.depth;
+  const d2 = source.secondRunDepth ?? d;
   const n = Math.max(1, Math.round(source.riserCount));
 
   const versPlan = (local: Point): Point => {
@@ -112,14 +117,14 @@ export function convertirEscalier(
   };
   const versPlanDirection = (dir: Point): Point => tourner(miroir ? { x: -dir.x, y: dir.y } : dir, source.rotation);
 
-  const regions = regionsLocales(type, w, d);
+  const regions = regionsLocales(type, w, d, d2);
   const minX = Math.min(...regions.map((r) => r.x));
   const minY = Math.min(...regions.map((r) => r.y));
   const maxX = Math.max(...regions.map((r) => r.x + r.width));
   const maxY = Math.max(...regions.map((r) => r.y + r.height));
   const emprise = coinsRect({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }).map(versPlan);
 
-  const { runs, landings } = voleesLocales(type, w, d, n);
+  const { runs, landings } = voleesLocales(type, w, d, d2, n);
   const volees: VoleeEscalier[] = runs.map((r) => ({
     depart: versPlan(r.start),
     direction: versPlanDirection(r.dir),
