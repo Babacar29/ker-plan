@@ -223,7 +223,7 @@ export function Vue2D({
   afficherFond: boolean;
   opaciteFond: number;
 }) {
-  const ext = useMemo(() => prolongements(niveau.murs), [niveau]);
+  const ext = useMemo(() => prolongements(niveau), [niveau]);
   const boite = useMemo(() => emprise(niveau), [niveau]);
   const marge = 1.1;
   const vb = {

@@ -31,7 +31,7 @@ export function VignettePlan({
   const h = echelle ?? echelleCommune([plan]);
   const l = (h * 4) / 3;
   const b = emprise(niveau);
-  const ext = prolongements(niveau.murs);
+  const ext = prolongements(niveau);
   const u = h / 100;
   const yCote = b.maxY + 5 * u;
   const milieu = (b.minX + b.maxX) / 2;

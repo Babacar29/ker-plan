@@ -17,11 +17,18 @@ export interface Baie {
 
 /**
  * Prolongement de chaque extrémité raccordée à un autre mur (demi-épaisseur),
- * pour que les angles soient fermés en 2D comme en 3D.
+ * pour que les angles soient fermés en 2D comme en 3D. Aucun prolongement quand
+ * l'extrémité tombe dans une ouverture de l'autre mur : il la boucherait.
  */
-export function prolongements(murs: Mur[], tolerance = 0.02): Map<string, { a: number; b: number }> {
+export function prolongements({ murs, ouvertures }: Pick<Niveau, "murs" | "ouvertures">, tolerance = 0.02): Map<string, { a: number; b: number }> {
   const raccordee = (p: Point, soi: Mur) =>
-    murs.some((m) => m !== soi && projeterSurSegment(p, m.a, m.b).d <= tolerance);
+    murs.some((m) => {
+      if (m === soi) return false;
+      const { d, t } = projeterSurSegment(p, m.a, m.b);
+      if (d > tolerance) return false;
+      const longueur = distance(m.a, m.b);
+      return !ouvertures.some((o) => o.murId === m.id && Math.abs(t - o.centreT) * longueur < o.largeurM / 2);
+    });
   return new Map(
     murs.map((m) => [
       m.id,
@@ -70,7 +77,7 @@ export function rectangleTroncon(mur: Mur, debut: number, fin: number): Point[] 
 
 /** Emprise des murs d'un niveau, épaisseurs comprises : les cotes extérieures. */
 export function emprise(niveau: Niveau): { minX: number; minY: number; maxX: number; maxY: number } {
-  const ext = prolongements(niveau.murs);
+  const ext = prolongements(niveau);
   const points = niveau.murs.flatMap((m) => {
     const p = ext.get(m.id) ?? { a: 0, b: 0 };
     return rectangleTroncon(m, -p.a, distance(m.a, m.b) + p.b);

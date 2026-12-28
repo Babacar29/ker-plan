@@ -223,7 +223,7 @@ function Niveau3D({
   plafonds: boolean;
   m: Materiaux;
 }) {
-  const ext = useMemo(() => prolongements(niveau.murs), [niveau]);
+  const ext = useMemo(() => prolongements(niveau), [niveau]);
   const hauteurMax = coupe ? HAUTEUR_COUPE_M : Infinity;
   const hautMurs = niveau.hauteurMursM;
   const epaisseurPlafond = dessus
