@@ -40,9 +40,12 @@ async function champsDuPlan(input: CreationProjet, planActuel?: unknown) {
   }
 
   const resume = resumerPlan(plan);
-  if (resume.empriseM2 > input.surfaceTerrainM2) {
+  // Cours et patios compris : ils ne sont pas construits, mais ils occupent le terrain.
+  const occupeM2 = resume.largeurM * resume.profondeurM;
+  if (occupeM2 > input.surfaceTerrainM2) {
+    const m = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
     throw new ErreurProjet(
-      `Ce plan occupe ${resume.empriseM2.toLocaleString("fr-FR")} m² au sol, plus que la surface du terrain.`,
+      `Cette maison occupe ${m(resume.largeurM)} × ${m(resume.profondeurM)} m, soit ${Math.ceil(occupeM2)} m² : plus que la surface du terrain.`,
     );
   }
   return {

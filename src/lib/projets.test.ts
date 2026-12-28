@@ -69,6 +69,8 @@ describe("creerProjet", () => {
     const brouillon = await planDuCatalogue(false);
     await expect(creerProjet({ ...INPUT_BASE, planReferenceId: brouillon }, testUserId)).rejects.toThrow("plus disponible");
     await expect(creerProjet({ ...INPUT_BASE, surfaceTerrainM2: 50 }, testUserId)).rejects.toThrow("terrain");
+    // 120 m² de plancher, mais 12,2 × 10,2 m hors tout.
+    await expect(creerProjet({ ...INPUT_BASE, surfaceTerrainM2: 122 }, testUserId)).rejects.toThrow("terrain");
   });
 });
 
