@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusterNiveaux, remarquesEtages } from "./etages";
+import { ajusterNiveaux, appliquerUsages, remarquesEtages, usagesChoisis } from "./etages";
 import { EXEMPLE_VILLA_OPENPLAN3D } from "./exemple-villa";
 import { importerOpenPlan3D } from "./import-openplan3d";
 import { calculerMetre, resumerPlan } from "./metre";
@@ -89,6 +89,30 @@ describe("ajusterNiveaux", () => {
     expect(ajusterNiveaux(villa, 1).niveaux).toHaveLength(1);
     const trois = ajusterNiveaux(villa, 3);
     expect(trois.niveaux[1].escaliers.some((e) => e.sens === "monte")).toBe(true);
+  });
+});
+
+describe("appliquerUsages", () => {
+  const id = (nom: string, n = 1) => ajusterNiveaux(plan, 3).niveaux[n].pieces.find((p) => p.nom === nom)!.id;
+
+  it("change l'usage et le nom d'une pièce d'étage, sans toucher aux autres niveaux", () => {
+    const change = appliquerUsages(ajusterNiveaux(plan, 3), { [id("Salon")]: "chambre", [id("WC")]: "rangement" });
+    expect(change.niveaux[1].pieces.map((p) => [p.nom, p.type]).sort()).toEqual([["Chambre 2", "chambre"], ["Chambre", "chambre"], ["Rangement", "rangement"]]);
+    expect(change.niveaux[0]).toEqual(ajusterNiveaux(plan, 3).niveaux[0]);
+    expect(change.niveaux[2]).toEqual(ajusterNiveaux(plan, 3).niveaux[2]);
+    expect(resumerPlan(change).nbChambres).toBe(4);
+    expect(calculerMetre(change)).toEqual(calculerMetre(ajusterNiveaux(plan, 3)));
+    expect(usagesChoisis(change)).toEqual({ [id("Salon")]: "chambre", [id("WC")]: "rangement" });
+  });
+
+  it("ignore le rez-de-chaussée, un usage inconnu et un choix sans effet", () => {
+    const rdc = deux.niveaux[0].pieces.find((p) => p.nom === "Salon")!.id;
+    const usages = { [rdc]: "chambre", [id("WC")]: "piscine", [id("Salon")]: "salon", absent: "wc" } as never;
+    expect(appliquerUsages(deux, usages)).toEqual(deux);
+  });
+
+  it("nomme la pièce sans porte par son nouvel usage", () => {
+    expect(remarquesEtages(plan, 2, { [id("WC")]: "rangement" })[1]).toContain("« Rangement »");
   });
 });
 

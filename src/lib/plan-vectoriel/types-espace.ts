@@ -95,6 +95,12 @@ export const LIBELLE_TYPE: Record<TypeEspace, string> = {
   autre: "Autre",
 };
 
+/** Usages qu'on peut donner à une pièce d'étage. */
+export const USAGES = ["chambre", "salon", "salle_a_manger", "cuisine", "sdb", "wc", "bureau", "rangement", "circulation", "autre"] as const satisfies readonly TypeEspace[];
+export type Usage = (typeof USAGES)[number];
+/** Par identifiant de pièce. */
+export type UsagesPieces = Record<string, Usage>;
+
 /** Teinte du plan 2D. */
 export const COULEUR_PLAN: Record<TypeEspace, string> = {
   salon: "#F4E9D4",

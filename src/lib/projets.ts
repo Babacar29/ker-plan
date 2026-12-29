@@ -3,7 +3,8 @@ import { formules, projets, users, type Projet, type NouveauProjet } from "@/db/
 import { eq, desc, and, count } from "drizzle-orm";
 import { obtenirPlanReference } from "./banque-plans";
 import { formuleEffective } from "./formules";
-import { ajusterNiveaux } from "./plan-vectoriel/etages";
+import { ajusterNiveaux, appliquerUsages } from "./plan-vectoriel/etages";
+import type { UsagesPieces } from "./plan-vectoriel/types-espace";
 import { estPlanVectoriel, resumerPlan } from "./plan-vectoriel/metre";
 import type { PlanVectoriel } from "./plan-vectoriel/types";
 
@@ -18,6 +19,8 @@ export type CreationProjet = {
   planReferenceId: number | null;
   /** Niveaux voulus, rez-de-chaussée compris. Nul : ceux du plan. */
   nbNiveaux: number | null;
+  /** Usages choisis pour des pièces d'étage. */
+  usages?: UsagesPieces;
 };
 
 /** Refus à montrer tel quel à l'utilisateur. */
@@ -44,6 +47,7 @@ async function champsDuPlan(input: CreationProjet, planActuel?: unknown) {
   }
 
   if (input.nbNiveaux !== null) plan = ajusterNiveaux(plan, input.nbNiveaux);
+  plan = appliquerUsages(plan, input.usages);
 
   const resume = resumerPlan(plan);
   // Cours et patios compris : ils ne sont pas construits, mais ils occupent le terrain.

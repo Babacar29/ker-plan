@@ -1,4 +1,5 @@
 import type { Escalier, Mur, Niveau, Ouverture, Piece, PlanVectoriel, Point } from "./types";
+import { LIBELLE_TYPE, USAGES, type UsagesPieces } from "./types-espace";
 import { ajoute, arrondir, distance, intersectionSegments, mul, normaleGauche, pointDansPolygone, projeterSurSegment, sous, unitaire } from "./geometrie";
 
 /**
@@ -144,6 +145,41 @@ export function ajusterNiveaux(plan: PlanVectoriel, nb: number): PlanVectoriel {
   return { ...plan, niveaux };
 }
 
+/** Pièces dont on peut changer l'usage : celles des étages, hors balcons. */
+export const piecesModifiables = (n: Niveau): Piece[] => (n.index === 0 ? [] : n.pieces.filter((p) => !p.exterieure && USAGES.some((u) => u === p.type)));
+
+/** Change l'usage de pièces d'étage, et leur nom avec. Identifiants et usages inconnus sont ignorés. */
+export function appliquerUsages(plan: PlanVectoriel, usages: UsagesPieces | undefined): PlanVectoriel {
+  if (!usages) return plan;
+  const niveaux = plan.niveaux.map((n) => {
+    const choix = new Map(
+      piecesModifiables(n)
+        .map((p) => [p.id, Object.hasOwn(usages, p.id) ? USAGES.find((u) => u === usages[p.id]) : undefined] as const)
+        .filter(([id, u]) => u && u !== n.pieces.find((p) => p.id === id)!.type),
+    );
+    if (choix.size === 0) return n;
+    const faites = n.pieces.filter((p) => !choix.has(p.id));
+    const pieces = n.pieces.map((p): Piece => {
+      const type = choix.get(p.id);
+      if (!type) return p;
+      const base = type === "autre" ? "Pièce" : type === "circulation" ? "Palier" : LIBELLE_TYPE[type];
+      const semblables = faites.filter((f) => f.type === type).length;
+      let numero = semblables + 1;
+      while (faites.some((f) => f.nom === `${base} ${numero}`)) numero++;
+      const changee: Piece = { ...p, type, nom: semblables > 0 ? `${base} ${numero}` : base, usageChoisi: true };
+      faites.push(changee);
+      return changee;
+    });
+    return { ...n, pieces };
+  });
+  return { ...plan, niveaux };
+}
+
+/** Les usages déjà choisis dans un plan enregistré. */
+export function usagesChoisis(plan: PlanVectoriel): UsagesPieces {
+  return Object.fromEntries(plan.niveaux.flatMap((n) => piecesModifiables(n).filter((p) => p.usageChoisi).map((p) => [p.id, p.type]))) as UsagesPieces;
+}
+
 /** Pièces closes qu'on n'atteint plus depuis l'escalier : leur porte donnait sur une cour. */
 function piecesEnclavees(niveau: Niveau, depart: Point): Piece[] {
   const vues = new Set([pieceEn(depart, niveau.pieces)]);
@@ -161,9 +197,9 @@ function piecesEnclavees(niveau: Niveau, depart: Point): Piece[] {
 }
 
 /** Ce qu'il faut savoir avant de construire les étages ajoutés à ce plan. */
-export function remarquesEtages(plan: PlanVectoriel, nb: number): string[] {
+export function remarquesEtages(plan: PlanVectoriel, nb: number, usages?: UsagesPieces): string[] {
   if (plan.niveaux.length === 0 || nb <= plan.niveaux.length) return [];
-  const { niveaux } = ajusterNiveaux(plan, nb);
+  const { niveaux } = appliquerUsages(ajusterNiveaux(plan, nb), usages);
   const dessous = niveaux[plan.niveaux.length - 1];
   const etage = niveaux[plan.niveaux.length];
   const escalier = dessous.escaliers.find((e) => e.sens === "monte");

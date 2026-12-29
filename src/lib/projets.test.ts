@@ -6,6 +6,7 @@ import { hashMotDePasse } from "./auth";
 import { creerPlanReference, supprimerPlanReference, validerPlanReference } from "./banque-plans";
 import { importerOpenPlan3D } from "./plan-vectoriel/import-openplan3d";
 import { EXEMPLE_VILLA_OPENPLAN3D } from "./plan-vectoriel/exemple-villa";
+import { usagesChoisis } from "./plan-vectoriel/etages";
 import { estPlanVectoriel } from "./plan-vectoriel/metre";
 import { creerProjet, dupliquerProjet, modifierProjet, obtenirProjet, listerProjets, supprimerProjet, type CreationProjet } from "./projets";
 
@@ -78,6 +79,14 @@ describe("creerProjet", () => {
     await modifierProjet(projet.id, { ...INPUT_BASE, nbNiveaux: 2 }, testUserId);
     expect(await niveaux()).toEqual([2, 2]);
     expect((await obtenirProjet(projet.id, testUserId))!.planGenere).toMatchObject({ niveaux: [{}, { nom: PLAN.niveaux[1].nom }] });
+  }, 20_000);
+
+  it("garde l'usage choisi pour une pièce d'étage", async () => {
+    const piece = PLAN.niveaux[1].pieces.find((p) => !p.exterieure && p.type !== "bureau")!;
+    const projet = await creerProjet({ ...INPUT_BASE, usages: { [piece.id]: "bureau" } }, testUserId);
+    createdProjetIds.push(projet.id);
+    const relu = (await obtenirProjet(projet.id, testUserId))!.planGenere;
+    expect(estPlanVectoriel(relu) && usagesChoisis(relu)).toEqual({ [piece.id]: "bureau" });
   }, 20_000);
 
   it("refuse un projet sans plan, avec un brouillon ou sur un terrain trop petit", async () => {
