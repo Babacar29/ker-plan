@@ -2,16 +2,36 @@ import type { Meuble, TypeMeuble } from "./meubles";
 
 /** Volumes simples de chaque meuble : la maquette dessinée, et la visite 3D quand il n'y a pas mieux. */
 
-/** Meubles détaillés de la visite, fabriqués par scripts/blender/meubles_salon.py : un objet par type. */
-export const FICHIER_DESSINES = "/meubles/salon.glb";
-/** Largeur, hauteur, profondeur dessinées dans Blender : un meuble posé plus petit est réduit d'autant. */
-export const DESSINES: Partial<Record<TypeMeuble, [number, number, number]>> = {
-  canape: [2.2, 0.8, 0.9],
-  fauteuil: [0.8, 0.8, 0.8],
-  "table-basse": [1.1, 0.4, 0.6],
-  television: [1.8, 1.3, 0.4],
-  plante: [0.45, 1.3, 0.45],
-};
+/** Meuble détaillé de la visite, fabriqué par scripts/blender/meubles.py. */
+export interface Dessin {
+  type: TypeMeuble;
+  /** Nom de l'objet dans le fichier. */
+  nom: string;
+  fichier: string;
+  /** Largeur, hauteur, profondeur dessinées dans Blender. */
+  taille: Triplet;
+}
+const [SALON, CHAMBRE] = ["/meubles/salon.glb", "/meubles/chambre.glb"];
+export const DESSINES: Dessin[] = [
+  { type: "canape", nom: "canape", fichier: SALON, taille: [2.2, 0.8, 0.9] },
+  { type: "fauteuil", nom: "fauteuil", fichier: SALON, taille: [0.8, 0.8, 0.8] },
+  { type: "table-basse", nom: "table-basse", fichier: SALON, taille: [1.1, 0.4, 0.6] },
+  { type: "television", nom: "television", fichier: SALON, taille: [1.8, 1.3, 0.4] },
+  { type: "plante", nom: "plante", fichier: SALON, taille: [0.45, 1.3, 0.45] },
+  { type: "lit", nom: "lit", fichier: CHAMBRE, taille: [1.6, 1.05, 2.05] },
+  { type: "lit", nom: "lit-simple", fichier: CHAMBRE, taille: [0.9, 0.95, 1.95] },
+  { type: "chevet", nom: "chevet", fichier: CHAMBRE, taille: [0.45, 0.5, 0.4] },
+  { type: "armoire", nom: "armoire-4", fichier: CHAMBRE, taille: [2, 2.15, 0.6] },
+  { type: "armoire", nom: "armoire-3", fichier: CHAMBRE, taille: [1.5, 2.15, 0.6] },
+  { type: "armoire", nom: "armoire-2", fichier: CHAMBRE, taille: [1, 2.15, 0.6] },
+  { type: "commode", nom: "commode", fichier: CHAMBRE, taille: [1.2, 0.8, 0.45] },
+];
+
+/** Le dessin le plus proche en largeur : il sera un peu étiré, jamais un lit double réduit en lit simple. */
+export function dessinDe({ type, largeurM }: Pick<Meuble, "type" | "largeurM">): Dessin | undefined {
+  const ecart = (d: Dessin) => Math.abs(d.taille[0] - largeurM);
+  return DESSINES.filter((d) => d.type === type).sort((a, b) => ecart(a) - ecart(b))[0];
+}
 
 interface Aspect {
   color: string;

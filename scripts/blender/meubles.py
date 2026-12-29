@@ -1,10 +1,12 @@
-"""Meubles du salon pour la visite guidée.
+"""Meubles détaillés de la visite guidée, un fichier par groupe de pièces.
 
-    blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles_salon.py -- public/meubles/salon.glb
+    blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles.py -- salon public/meubles/salon.glb
+    blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles.py -- chambre public/meubles/chambre.glb
 
 Repère de Blender : x largeur, -y vers l'avant (dos au mur en +y), z haut. L'export le convertit
 en celui de l'app : x largeur, y haut, z vers l'avant. Chaque meuble est posé au sol, centré sur
-l'origine, et tient dans l'emprise que lui donne src/lib/plan-vectoriel/meubles.ts.
+l'origine, et tient dans l'emprise que lui donne src/lib/plan-vectoriel/meubles.ts. Son nom et sa
+taille sont repris dans DESSINES, src/lib/plan-vectoriel/modeles-meubles.ts.
 """
 
 import math
@@ -16,8 +18,9 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector, noise
 
-SORTIE = sys.argv[sys.argv.index("--") + 1]
+PIECE, SORTIE = sys.argv[sys.argv.index("--") + 1 :]
 TAILLE_OMBRE = 512
+FORCE_OMBRE = 0.7
 random.seed(7)
 hasard = np.random.default_rng(7)
 
@@ -76,11 +79,11 @@ def tissage():
 def veinage():
     h, l = 256, 1024
     y = np.mgrid[0:h, 0:l][0] / h
-    onde = y * 9 + 1.6 * bruit(h, l, 61, 301) + 0.4 * bruit(h, l, 15, 151)
+    onde = y * 11 + 0.9 * bruit(h, l, 91, 511) + 0.15 * bruit(h, l, 21, 301)
     # Un nombre entier d'ondes : la planche se raccorde d'un bord à l'autre.
     veine = (0.5 + 0.5 * np.sin(2 * np.pi * onde)) ** 3
-    fibre = bruit(h, l, 1, 91)
-    g = 0.96 - 0.09 * veine + 0.08 * fibre
+    fibre = 0.6 * bruit(h, l, 1, 151) + 0.4 * bruit(h, l, 5, 401)
+    g = 0.96 - 0.05 * veine + 0.07 * fibre
     return image("bois_couleur", np.stack([g, g * 0.985, g * 0.96], -1))
 
 
@@ -109,7 +112,7 @@ def groupe_ombre():
 GROUPE = groupe_ombre()
 
 
-def matiere(nom, hexa, rugosite, genre=None, metal=0.0):
+def matiere(nom, hexa, rugosite, genre=None, metal=0.0, lueur=0.0):
     m = bpy.data.materials.new(nom)
     m.use_nodes = True
     # Les feuilles se voient des deux côtés, le reste non.
@@ -119,6 +122,9 @@ def matiere(nom, hexa, rugosite, genre=None, metal=0.0):
     p.inputs["Base Color"].default_value = rvb(hexa)
     p.inputs["Roughness"].default_value = rugosite
     p.inputs["Metallic"].default_value = metal
+    if lueur:
+        p.inputs["Emission Color"].default_value = rvb(hexa)
+        p.inputs["Emission Strength"].default_value = lueur
     m["genre"] = genre or ""
     if genre:
         uv = n.new("ShaderNodeUVMap")
@@ -161,6 +167,10 @@ M = {
     "feuilleClaire": matiere("feuilleClaire", "#6B9A57", 0.55),
     "papier": matiere("papier", "#F3EFE6", 0.9),
     "livre": matiere("livre", "#006A70", 0.7),
+    "laque": matiere("laque", "#F1EDE5", 0.45),
+    "drap": matiere("drap", "#FCFAF5", 0.95, "tissu"),
+    "abatjour": matiere("abatjour", "#FFF1D6", 0.95, lueur=0.3),
+    "terracotta": matiere("terracotta", "#C47F62", 0.95, "tissu"),
 }
 
 
@@ -308,8 +318,9 @@ def coussin_plat(meuble, mat, centre, taille, bombe, tour=(0, 0, 0), graine=0.0,
         meuble.tube("passepoil", boucle, 0.0045, 5, True)
 
 
-def coussin_deco(meuble, mat, centre, cote, epais, tour, graine):
-    """Coussin carré : plat aux coutures, coins pointus, faces froissées."""
+def coussin_deco(meuble, mat, centre, cote, epais, tour, graine, haut=None):
+    """Coussin carré, ou oreiller avec `haut` : plat aux coutures, coins pointus, faces froissées."""
+    haut = haut or cote
     n = 12
     bm = bmesh.new()
     for s in (-1, 1):
@@ -320,7 +331,7 @@ def coussin_deco(meuble, mat, centre, cote, epais, tour, graine):
                 u, w = math.sin(math.pi / 2 * (2 * i / n - 1)), math.sin(math.pi / 2 * (2 * j / n - 1))
                 e = (max(0, 1 - u * u) * max(0, 1 - w * w)) ** 0.42
                 x = u * cote / 2 * (1 - 0.07 * (1 - w * w))
-                z = w * cote / 2 * (1 - 0.07 * (1 - u * u))
+                z = w * haut / 2 * (1 - 0.07 * (1 - u * u))
                 f = plis(Vector((x * 1.6, 0, z * 1.6)), graine + s, 0.012) * e
                 rang.append(bm.verts.new((x, s * (epais / 2 * e + f), z)))
             g.append(rang)
@@ -483,6 +494,155 @@ def feuille(m, base, cap, montee, longueur):
     m.ajouter(bm, random.choice(["feuille", "feuille", "feuilleClaire"]))
 
 
+def lit(nom, l, p, h):
+    m = Meuble(nom)
+    tete = p / 2 - 0.045
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.tube("bois", [(x * (l / 2 - 0.1), y * (p / 2 - 0.12), 0.17), (x * (l / 2 - 0.08), y * (p / 2 - 0.1), 0)], [0.028, 0.018], 12)
+    m.bloc("bois", (0, -0.03, 0.22), (l - 0.05, p - 0.07, 0.12), 0.012)
+    m.bloc("drap", (0, 0, 0.375), (l - 0.13, p - 0.16, 0.23), 0.05, 2)
+    # Tête de lit capitonnée en bandes verticales.
+    m.bloc("bois", (0, p / 2 - 0.012, h / 2), (l - 0.02, 0.02, h - 0.02), 0.006)
+    n = round(l / 0.17)
+    for i in range(n):
+        m.bloc("tissu", (-l / 2 + l / n * (i + 0.5), tete, 0.27 + (h - 0.27) / 2), (l / n - 0.002, 0.075, h - 0.27), 0.034, 2)
+
+    def tombe(ecart):
+        """Couette et plaid suivent les mêmes plis : l'un reste toujours au-dessus de l'autre."""
+
+        def plier(v):
+            x, y = v.x, v.y
+            grand = noise.noise(Vector((x * 2.1 + 3, y * 2.4, 0.5)))
+            fin = noise.noise(Vector((x * 7 + y * 3, y * 5 - x * 2, 4.2)))
+            c = v.copy()
+            if v.z > 0:
+                bord = max(0, 1 - (2 * x / l) ** 6)
+                c.z += bord * (0.016 * grand + 0.009 * fin + 0.012)
+            bas = min(1, max(0, (0.1 - v.z) / 0.24))
+            onde = bas * 0.011 * (1 + math.sin(y * 17 + 5 * noise.noise(Vector((y * 2, 1, 1)))))
+            c.x -= math.copysign(onde, x) * (abs(x) > l / 2 - 0.07 - ecart)
+            if y < 0:
+                pied = bas * 0.011 * (1 + math.sin(x * 15 + 5 * noise.noise(Vector((x * 2, 7, 1)))))
+                c.y += pied * (abs(y - milieu_y) > longueur / 2 - 0.07)
+            return c
+
+        return plier
+
+    def couche(mat, y0, y1, ecart):
+        """Un tissu posé sur le lit, de y0 (pied) à y1 (tête)."""
+        taille = (l - 0.03 + 2 * ecart, y1 - y0, 0.29 + ecart)
+        bm = boite_arrondie(taille, 0.055, 3, (round(l * 12), max(4, round((y1 - y0) * 12)), 3))
+        centre = Vector((0, (y0 + y1) / 2, 0.4 + ecart / 2))
+        plier = tombe(ecart)
+        # Le dessous ne se voit jamais.
+        bm.normal_update()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.5], context="FACES")
+        for v in bm.verts:
+            ici = Vector((v.co.x, v.co.y + centre.y, v.co.z))
+            v.co = plier(ici) - Vector((0, centre.y, 0))
+        m.ajouter(bm, mat, Matrix.Translation(centre))
+
+    pied, haut = -p / 2 + 0.012, p / 2 - 0.68
+    longueur, milieu_y = haut - pied, (haut + pied) / 2
+    couche("lin", pied, haut, 0)
+    couche("drap", haut - 0.3, haut + 0.03, 0.006)
+    couche("terracotta", pied + 0.22, pied + 0.74, 0.006)
+
+    places = [-l / 4, l / 4] if l > 1.2 else [0]
+    large = min(0.66, l * 0.44) if l > 1.2 else 0.66
+    for i, x in enumerate(places):
+        coussin_deco(m, "drap", (x, p / 2 - 0.3, 0.6), large, 0.19, (math.radians(-58), 0, math.radians(2 - 4 * i)), 3.0 + i * 4, 0.44)
+    if l > 1.2:
+        coussin_deco(m, "terracotta", (0.03, p / 2 - 0.47, 0.67), 0.4, 0.15, (math.radians(-38), 0, math.radians(5)), 14.0, 0.32)
+    else:
+        coussin_deco(m, "terracotta", (-0.05, p / 2 - 0.47, 0.67), 0.36, 0.14, (math.radians(-38), 0, math.radians(-7)), 14.0, 0.3)
+    return m
+
+
+def chevet():
+    m = Meuble("chevet")
+    l, p, h = 0.45, 0.4, 0.5
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.tube("bois", [(x * (l / 2 - 0.05), y * (p / 2 - 0.05), 0.17), (x * (l / 2 - 0.03), y * (p / 2 - 0.035), 0)], [0.018, 0.012], 10)
+    ep = 0.02
+    for z in (0.16 + ep / 2, 0.31, h - ep / 2):
+        m.bloc("bois", (0, 0, z), (l, p - 0.01, ep), 0.005)
+    for x in (-1, 1):
+        m.bloc("bois", (x * (l / 2 - ep / 2), 0, 0.33), (ep, p - 0.012, 0.3), 0.004)
+    m.bloc("bois", (0, p / 2 - 0.014, 0.33), (l - 0.02, 0.012, 0.32), 0.003, 1)
+    m.bloc("laque", (0, -p / 2 + 0.024, 0.4), (l - 2 * ep - 0.008, 0.02, 0.15), 0.004)
+    m.tour("bois", (0, -p / 2 + 0.014, 0.4), [(0.012, -0.012), (0.014, 0), (0.012, 0.012)], 14)
+    m.bloc("livre", (0.03, -0.02, 0.334), (0.22, 0.16, 0.026), 0.003, 1, tour=(0, 0, 0.2))
+    # Lampe : pied tourné, abat-jour en tissu.
+    m.tour("ceramique", (-0.04, 0.05, h), [(0.05, 0), (0.062, 0.02), (0.07, 0.06), (0.052, 0.11), (0.02, 0.14), (0.012, 0.18)], 24)
+    m.tour("abatjour", (-0.04, 0.05, h + 0.16), [(0.108, 0), (0.111, 0.002), (0.083, 0.17), (0.079, 0.172)], 32)
+    return m
+
+
+def armoire(nom, l):
+    m = Meuble(nom)
+    p, h = 0.6, 2.15
+    portes = round(l / 0.5)
+    m.bloc("noir", (0, 0.03, 0.035), (l - 0.06, p - 0.1, 0.07), 0.004, 1)
+    m.bloc("bois", (0, 0.012, 0.07 + (h - 0.07) / 2), (l, p - 0.03, h - 0.07), 0.006)
+    m.bloc("noir", (0, -p / 2 + 0.026, 0.09 + (h - 0.13) / 2), (l - 0.036, 0.006, h - 0.125), 0.001, 1)
+    pas = (l - 0.04) / portes
+    for i in range(portes):
+        x = -l / 2 + 0.02 + pas * (i + 0.5)
+        z, haut = 0.09 + (h - 0.13) / 2, h - 0.135
+        cadre, y = 0.05, -p / 2 + 0.016
+        # Porte à cadre : le panneau en retrait accroche la lumière.
+        m.bloc("laque", (x, y + 0.005, z), (pas - 0.02, 0.014, haut - 0.02), 0.002, 1)
+        for s in (-1, 1):
+            m.bloc("laque", (x + s * (pas / 2 - cadre / 2 - 0.002), y, z), (cadre, 0.024, haut), 0.004, 1)
+            m.bloc("laque", (x, y, z + s * (haut / 2 - cadre / 2)), (pas - 2 * cadre, 0.024, cadre), 0.004, 1)
+        cote = 1 if i % 2 == 0 else -1
+        if portes % 2 and i == portes - 1:
+            cote = -1
+        px = x + cote * (pas / 2 - 0.028)
+        m.bloc("bois", (px, y - 0.0115, 1.08), (0.018, 0.018, 0.34), 0.005)
+    return m
+
+
+def commode():
+    m = Meuble("commode")
+    l, p, h = 1.2, 0.45, 0.8
+    bas = 0.15
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.tube("bois", [(x * (l / 2 - 0.09), y * (p / 2 - 0.08), bas + 0.01), (x * (l / 2 - 0.05), y * (p / 2 - 0.05), 0)], [0.022, 0.013], 12)
+    m.bloc("bois", (0, 0.008, (bas + h) / 2), (l, p - 0.03, h - bas), 0.008)
+    m.bloc("noir", (0, -p / 2 + 0.0225, (bas + h) / 2), (l - 0.05, 0.004, h - bas - 0.05), 0.001, 1)
+    hauteur = (h - bas - 0.056) / 3
+    for i in range(3):
+        for s in (-1, 1):
+            large = (l - 0.056) / 2
+            x, z = s * large / 2, bas + 0.028 + hauteur * (i + 0.5)
+            m.bloc("bois", (x, -p / 2 + 0.014, z), (large - 0.008, 0.02, hauteur - 0.008), 0.005)
+            m.bloc("noir", (x, -p / 2 + 0.0055, z + hauteur * 0.26), (0.15, 0.01, 0.012), 0.004)
+    m.tour("terre", (0.4, 0.02, h), [(0.05, 0), (0.085, 0.04), (0.09, 0.1), (0.055, 0.17), (0.032, 0.2), (0.04, 0.225), (0.034, 0.223), (0.026, 0.19)], 28)
+    m.bloc("livre", (-0.36, 0.0, h + 0.015), (0.25, 0.18, 0.03), 0.003, 1, tour=(0, 0, 0.12))
+    m.bloc("papier", (-0.36, 0.0, h + 0.041), (0.21, 0.15, 0.022), 0.003, 1, tour=(0, 0, -0.08))
+    m.tour("ceramique", (-0.02, -0.03, h), [(0.05, 0), (0.06, 0.004), (0.1, 0.022), (0.097, 0.024), (0.055, 0.01)], 28)
+    return m
+
+
+GROUPES = {
+    "salon": (canape, fauteuil, table_basse, television, plante),
+    "chambre": (
+        lambda: lit("lit", 1.6, 2.05, 1.05),
+        lambda: lit("lit-simple", 0.9, 1.95, 0.95),
+        chevet,
+        lambda: armoire("armoire-4", 2.0),
+        lambda: armoire("armoire-3", 1.5),
+        lambda: armoire("armoire-2", 1.0),
+        commode,
+    ),
+}
+
+
 # ---------------------------------------------------------------- ombres de contact et export
 
 
@@ -530,6 +690,10 @@ def cuire_ombre(objet, autres):
     objet.select_set(True)
     bpy.context.view_layer.objects.active = objet
     bpy.ops.object.bake(type="AO", margin=6)
+    # Ombre adoucie : à pleine force, les tissus blancs virent au gris.
+    px = np.empty(TAILLE_OMBRE * TAILLE_OMBRE * 4, dtype=np.float32)
+    im.pixels.foreach_get(px)
+    im.pixels.foreach_set(1 - (1 - px) * FORCE_OMBRE)
     im.pack()
     for mat, t in noeuds:
         n, liens = mat.node_tree.nodes, mat.node_tree.links
@@ -541,11 +705,11 @@ def cuire_ombre(objet, autres):
         liens.new(t.outputs[0], g.inputs["Occlusion"])
 
 
-objets = [assembler(f()) for f in (canape, fauteuil, table_basse, television, plante)]
+objets = [assembler(f()) for f in GROUPES[PIECE]]
 
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
-scene.cycles.samples = 96
+scene.cycles.samples = 64
 scene.world = bpy.data.worlds.new("Monde")
 scene.world.light_settings.distance = 0.45
 sol = bpy.data.meshes.new("sol")

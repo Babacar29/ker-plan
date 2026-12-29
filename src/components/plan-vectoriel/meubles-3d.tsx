@@ -4,32 +4,44 @@ import { useEffect, useMemo, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { Meuble, TypeMeuble } from "@/lib/plan-vectoriel/meubles";
-import { DESSINES, FICHIER_DESSINES, MATIERES, modele, type Forme, type Matiere } from "@/lib/plan-vectoriel/modeles-meubles";
+import type { Meuble } from "@/lib/plan-vectoriel/meubles";
+import { DESSINES, dessinDe, MATIERES, modele, type Dessin, type Forme, type Matiere } from "@/lib/plan-vectoriel/modeles-meubles";
 
-type Modeles = Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>;
+type Maille = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+/** Mailles de chaque dessin, par nom. */
+type Modeles = Map<string, Maille[]>;
 
-let chargement: Promise<Modeles> | undefined;
+const chargements = new Map<string, Promise<Modeles>>();
 
-/** Chargé une seule fois, à la première visite. */
-function chargerModeles(): Promise<Modeles> {
-  chargement ??= (async () => {
+/** Chaque fichier se charge une seule fois, à la première visite qui en a besoin. */
+function chargerFichier(fichier: string): Promise<Modeles> {
+  const enCours = chargements.get(fichier);
+  if (enCours) return enCours;
+  const chargement = (async () => {
     const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
       import("three/examples/jsm/loaders/GLTFLoader.js"),
       import("three/examples/jsm/libs/meshopt_decoder.module.js"),
     ]);
-    const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FICHIER_DESSINES);
+    const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(fichier);
     scene.updateMatrixWorld(true);
-    return new Map(
-      Object.keys(DESSINES).flatMap((type) => {
-        const mailles: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
-        scene.getObjectByName(type)?.traverse((o) => o instanceof THREE.Mesh && mailles.push(o));
-        return mailles.length > 0 ? [[type, mailles] as const] : [];
-      }),
-    );
+    const modeles: Modeles = new Map();
+    for (const { nom } of DESSINES.filter((d) => d.fichier === fichier)) {
+      const mailles: Maille[] = [];
+      scene.getObjectByName(nom)?.traverse((o) => o instanceof THREE.Mesh && mailles.push(o));
+      if (mailles.length > 0) modeles.set(nom, mailles);
+    }
+    return modeles;
   })();
-  chargement.catch(() => (chargement = undefined));
+  chargements.set(fichier, chargement);
+  // Un échec ne se garde pas : la prochaine visite réessaie.
+  chargement.catch(() => chargements.delete(fichier));
   return chargement;
+}
+
+/** Un fichier manquant laisse ses meubles en version simple, sans gêner les autres. */
+async function chargerModeles(fichiers: string[]): Promise<Modeles> {
+  const recus = await Promise.allSettled(fichiers.map(chargerFichier));
+  return new Map(recus.flatMap((r) => (r.status === "fulfilled" ? [...r.value] : [])));
 }
 
 function geometrie(forme: Forme): THREE.BufferGeometry {
@@ -43,16 +55,16 @@ function geometrie(forme: Forme): THREE.BufferGeometry {
 function assembler(meubles: Meuble[], solM: number, modeles: Modeles | null): THREE.Group {
   const groupe = new THREE.Group();
   const lots = new Map<string, { forme: Forme; matiere: Matiere; places: THREE.Matrix4[] }>();
-  const poses = new Map<TypeMeuble, THREE.Matrix4[]>();
+  const poses = new Map<Dessin, THREE.Matrix4[]>();
   for (const meuble of meubles) {
     const place = new THREE.Matrix4()
       .makeRotationY(Math.atan2(meuble.face.x, meuble.face.y))
       .setPosition(meuble.centre.x, solM, meuble.centre.y);
-    const dessine = DESSINES[meuble.type];
-    if (dessine && modeles?.has(meuble.type)) {
-      const [l, h, p] = dessine;
+    const dessin = dessinDe(meuble);
+    if (dessin && modeles?.has(dessin.nom)) {
+      const [l, h, p] = dessin.taille;
       place.scale(new THREE.Vector3(meuble.largeurM / l, meuble.hauteurM / h, meuble.profondeurM / p));
-      poses.set(meuble.type, [...(poses.get(meuble.type) ?? []), place]);
+      poses.set(dessin, [...(poses.get(dessin) ?? []), place]);
       continue;
     }
     for (const { forme, matiere, c, t } of modele(meuble)) {
@@ -73,8 +85,8 @@ function assembler(meubles: Meuble[], solM: number, modeles: Modeles | null): TH
   for (const { forme, matiere, places } of lots.values()) {
     ajouter(geometrie(forme), new THREE.MeshStandardMaterial(MATIERES[matiere]), places, matiere !== "verre" && matiere !== "tapis", matiere !== "verre");
   }
-  for (const [type, places] of poses) {
-    for (const maille of modeles?.get(type) ?? []) {
+  for (const [{ nom }, places] of poses) {
+    for (const maille of modeles?.get(nom) ?? []) {
       ajouter(maille.geometry, maille.material, places.map((m) => m.clone().multiply(maille.matrixWorld)), true, true);
     }
   }
@@ -89,14 +101,12 @@ export function Meubles3D({ meubles, solM }: { meubles: Meuble[]; solM: number }
 
   useEffect(() => {
     let actif = true;
-    chargerModeles().then(
-      (m) => actif && setModeles(m),
-      () => {},
-    );
+    const fichiers = new Set(meubles.flatMap((m) => dessinDe(m)?.fichier ?? []));
+    chargerModeles([...fichiers]).then((m) => actif && setModeles(m));
     return () => {
       actif = false;
     };
-  }, []);
+  }, [meubles]);
   useEffect(() => {
     // La visite fige ses ombres : elles se recalculent quand les meubles changent.
     get().gl.shadowMap.needsUpdate = true;
