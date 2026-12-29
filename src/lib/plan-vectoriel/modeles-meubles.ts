@@ -1,6 +1,17 @@
-import type { Meuble } from "./meubles";
+import type { Meuble, TypeMeuble } from "./meubles";
 
-/** Volumes simples de chaque meuble : la visite 3D et la maquette dessinée partent des mêmes. */
+/** Volumes simples de chaque meuble : la maquette dessinée, et la visite 3D quand il n'y a pas mieux. */
+
+/** Meubles détaillés de la visite, fabriqués par scripts/blender/meubles_salon.py : un objet par type. */
+export const FICHIER_DESSINES = "/meubles/salon.glb";
+/** Largeur, hauteur, profondeur dessinées dans Blender : un meuble posé plus petit est réduit d'autant. */
+export const DESSINES: Partial<Record<TypeMeuble, [number, number, number]>> = {
+  canape: [2.2, 0.8, 0.9],
+  fauteuil: [0.8, 0.8, 0.8],
+  "table-basse": [1.1, 0.4, 0.6],
+  television: [1.8, 1.3, 0.4],
+  plante: [0.45, 1.3, 0.45],
+};
 
 interface Aspect {
   color: string;
