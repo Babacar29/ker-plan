@@ -1,4 +1,6 @@
 import { decouperMur, emprise, prolongements, rectangleTroncon } from "./decoupe";
+import { porteEntree } from "./entree";
+import { ajoute, mul, normaleGauche, sous, unitaire } from "./geometrie";
 import { axeLargeur, meublerNiveau } from "./meubles";
 import { MATIERES, modele } from "./modeles-meubles";
 import type { Niveau, PlanVectoriel, Point, TypeEspace } from "./types";
@@ -25,6 +27,8 @@ const CLOTURE = "#f4efe4";
 const DALLE = "#d8d0c0";
 const VERRE = "#8cc4dc";
 const PORTE = "#9a6b45";
+/** La porte du logo. */
+const PORTE_ENTREE = "#d84f86";
 const MARCHE = "#e9e4da";
 const GAZON = "#9cc26f";
 const ALLEE = "#e6dcc6";
@@ -98,7 +102,7 @@ export function margeTerrain(largeurM: number, profondeurM: number, terrainM2?: 
 }
 
 /** `ferme` : un niveau sous un autre, murs entiers et sans rien dedans. */
-function volumes(niveau: Niveau, ferme = false): Prisme[] {
+function volumes(niveau: Niveau, idEntree?: string, ferme = false): Prisme[] {
   const coupe = ferme ? niveau.hauteurMursM : COUPE_M;
   const prismes: Prisme[] = [];
   const ajouter = (base: Point[], bas: number, haut: number, reste: Pick<Prisme, "couleur" | "opacite" | "mur">) => {
@@ -112,7 +116,28 @@ function volumes(niveau: Niveau, ferme = false): Prisme[] {
     for (const t of pleins) ajouter(rectangleTroncon(mur, t.debut, t.fin), t.bas, t.haut, { couleur: MUR, mur: true });
     for (const { ouverture: o, debut, fin } of baies) {
       if (o.nature === "fenetre") ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), o.allegeM, o.allegeM + o.hauteurM, { couleur: VERRE, opacite: ferme ? undefined : 0.55 });
-      else if (ferme && o.nature === "porte") ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), 0, o.hauteurM, { couleur: o.variante === "sliding" ? VERRE : PORTE });
+      else if (o.nature === "porte") {
+        const coulissante = o.variante === "sliding";
+        const couleur = o.id === idEntree ? PORTE_ENTREE : coulissante ? VERRE : PORTE;
+        if (ferme || coulissante || o.id === idEntree) {
+          ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), 0, o.hauteurM, { couleur, opacite: coulissante && !ferme ? 0.55 : undefined });
+          continue;
+        }
+        // Battants ouverts à angle droit, comme sur le plan coté.
+        const u = unitaire(sous(mur.b, mur.a));
+        const n = mul(normaleGauche(u), o.battantCote === "droite" ? -1 : 1);
+        const battant = (abscisse: number, sens: number, longueur: number) => {
+          const h = ajoute(ajoute(mur.a, mul(u, abscisse)), mul(n, mur.epaisseurM / 2));
+          const [bout, epais] = [mul(n, longueur), mul(u, sens * 0.05)];
+          ajouter([h, ajoute(h, bout), ajoute(ajoute(h, bout), epais), ajoute(h, epais)], 0, o.hauteurM, { couleur });
+        };
+        const l = fin - debut;
+        if (o.variante === "double" || o.variante === "french") {
+          battant(debut, 1, l / 2);
+          battant(fin, -1, l / 2);
+        } else if (o.charniere === "b") battant(fin, -1, l);
+        else battant(debut, 1, l);
+      }
     }
   }
   if (ferme) return prismes;
@@ -249,6 +274,9 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
   const volume = (p: Prisme) => cotes(p) + dessus(p);
   const ombre = (base: Point[], h: number, e = ecran) => enveloppe([...base.map((p) => e(p)), ...base.map((p) => e({ x: p.x + OMBRE.x * h, y: p.y + OMBRE.y * h }))]);
 
+  const entree = porteEntree(plan);
+  // L'allée mène à la porte d'entrée quand elle est en façade ; sans elle, pas d'allée vers un mur.
+  const enFacade = entree !== null && entree.dehors.y > 0.7;
   let fond = "";
   let devant = "";
   {
@@ -257,7 +285,16 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
     const cloture = (xa: number, ya: number, xb: number, yb: number) => volume({ base: rectangle(xa, ya, xb, yb), bas: SOL_M, haut: 0.75, couleur: CLOTURE });
     const e = 0.15;
     fond += polygone(rectangle(g.x0, g.y0, g.x1, g.y1).map((p) => ecran(p, SOL_M)), GAZON);
-    fond += polygone(rectangle(centre.x - 1, b.maxY, centre.x + 1, g.y1).map((p) => ecran(p, SOL_M)), ALLEE);
+    const xPortail = Math.min(g.x1 - 1.4, Math.max(g.x0 + 1.4, enFacade ? entree.centre.x : centre.x));
+    if (enFacade) {
+      fond += polygone(rectangle(xPortail - 1, entree.centre.y, xPortail + 1, g.y1).map((p) => ecran(p, SOL_M)), ALLEE);
+      if (m >= 1.2) {
+        // Écrit à plat sur l'allée, dans la perspective du sol.
+        const [x, y] = ecran({ x: xPortail, y: b.maxY + 0.25 + m / 2 }, SOL_M);
+        const plat = [CA, SA * SE, -SA, CA * SE].map((v) => v.toFixed(4)).join(" ");
+        fond += `<text transform="matrix(${plat} ${cm(x)} ${cm(y)})" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="56" fill="#6b5232">Entrée</text>`;
+      }
+    }
     fond += cloture(g.x0, g.y0, g.x1, g.y0 + e) + cloture(g.x0, g.y0, g.x0 + e, g.y1);
     if (m >= 1.4) {
       const taille = Math.min(1.3, m * 0.42);
@@ -278,7 +315,7 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
       fond += arbre(g.x0 + d, g.y0 + d, 1, VERT) + arbre(centre.x + 1, g.y0 + d, 0.8, VERT_CLAIR) + arbre(g.x1 - d, g.y0 + d, 1, VERT) + arbre(g.x0 + d, centre.y + 1, 0.78, BOUGAINVILLIER);
       devant += arbre(g.x1 - d, centre.y + 3, 0.62, VERT_CLAIR) + arbre(g.x0 + d, g.y1 - d, 0.66, VERT) + arbre(g.x1 - d, g.y1 - d, 0.7, BOUGAINVILLIER);
     }
-    devant += cloture(g.x1 - e, g.y0, g.x1, g.y1) + cloture(g.x0, g.y1 - e, centre.x - 1.2, g.y1) + cloture(centre.x + 1.2, g.y1 - e, g.x1, g.y1);
+    devant += cloture(g.x1 - e, g.y0, g.x1, g.y1) + cloture(g.x0, g.y1 - e, xPortail - 1.2, g.y1) + cloture(xPortail + 1.2, g.y1 - e, g.x1, g.y1);
   }
 
   const dalle = rectangle(b.minX - 0.25, b.minY - 0.25, b.maxX + 0.25, b.maxY + 0.25);
@@ -294,7 +331,7 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
     const e = (p: Point, z = 0) => ecran(p, z + altitude(n));
     const dessusN = plan.niveaux[n.index + 1];
     for (const p of n.pieces) maison += polygone(p.contour.map((q) => e(q)), SOLS[p.type] ?? SOL_DEFAUT);
-    maison += ordonner(volumes(n, true), e).map((p) => cotes(p, e) + dessus(p, e)).join("");
+    maison += ordonner(volumes(n, entree?.ouverture.id, true), e).map((p) => cotes(p, e) + dessus(p, e)).join("");
     const planchers = [...n.pieces.filter((p) => !p.exterieure), ...dessusN.pieces].map((p): Prisme => ({
       base: orienter(p.contour),
       bas: n.hauteurMursM,
@@ -305,7 +342,7 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
   }
 
   const e = (p: Point, z = 0) => ecran(p, z + altitude(niveau));
-  const prismes = volumes(niveau);
+  const prismes = volumes(niveau, entree?.ouverture.id);
   const coupes = (p: Prisme) => Boolean(p.mur) && p.haut >= COUPE_M - 1e-6;
   for (const p of niveau.pieces) maison += polygone(p.contour.map((q) => e(q)), SOLS[p.type] ?? SOL_DEFAUT);
   const ombres = prismes.filter((p) => p.mur).map((p) => `<polygon points="${suite(ombre(p.base, p.haut, e))}"/>`).join("");

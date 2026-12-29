@@ -1,7 +1,7 @@
 import type { Projet } from "@/db/schema";
 
 /** À augmenter quand le dessin change : les navigateurs gardent chaque maquette en mémoire. */
-const VERSION = 2;
+const VERSION = 3;
 
 export const urlMaquettePlan = (id: number) => `/banque-plans/${id}/maquette?v=${VERSION}`;
 /** Un projet modifié a une nouvelle adresse, donc un nouveau dessin. */

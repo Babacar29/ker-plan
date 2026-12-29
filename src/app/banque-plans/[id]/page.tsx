@@ -8,6 +8,7 @@ import { calculerCout } from "@/lib/cost-engine";
 import { CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, libelleNiveaux, nombre } from "@/lib/format";
 import { urlMaquettePlan } from "@/lib/url-maquette";
 import { chargerCatalogues } from "@/lib/params";
+import { porteEntree, SANS_ENTREE } from "@/lib/plan-vectoriel/entree";
 import { calculerMetre, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { RenommerPlan } from "@/components/banque-plans/renommer-plan";
 import { SupprimerPlan } from "@/components/banque-plans/supprimer-plan";
@@ -62,6 +63,7 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
       <p className="mt-0.5 text-[38px] leading-tight font-bold tracking-[-0.025em] whitespace-nowrap tabular-nums">{formaterFcfa(prix)}</p>
       <p className="mt-1 text-sm text-muted-foreground">Avec des parpaings et un toit en dalle.</p>
 
+      {!porteEntree(plan) && <p className="mt-5 rounded-[14px] bg-amber-50 p-4 text-sm text-amber-900">{SANS_ENTREE}</p>}
       {!valide && (
         <div className="mt-5 rounded-[14px] bg-amber-50 p-4 text-sm text-amber-900">
           <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4" aria-hidden="true" /> À relire avant de valider</p>
