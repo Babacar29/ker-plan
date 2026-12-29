@@ -1,9 +1,14 @@
+import { ajusterNiveaux, NIVEAUX_MAX } from "@/lib/plan-vectoriel/etages";
 import { dessinerMaquette } from "@/lib/plan-vectoriel/maquette";
 
 /** `null` : maison absente ou interdite à ce compte. */
 export function reponseMaquette(requete: Request, maison: { plan: Parameters<typeof dessinerMaquette>[0]; terrainM2?: number } | null): Response {
-  const indexNiveau = Number(new URL(requete.url).searchParams.get("niveau") ?? 0);
-  const svg = maison && dessinerMaquette(maison.plan, { indexNiveau, terrainM2: maison.terrainM2 });
+  const parametres = new URL(requete.url).searchParams;
+  // `niveau` : celui qu'on ouvre. `niveaux` : hauteur à l'essai, avant d'enregistrer le projet.
+  const niveau = parametres.get("niveau");
+  const essai = Number(parametres.get("niveaux"));
+  const plan = maison && (Number.isInteger(essai) && essai >= 1 && essai <= NIVEAUX_MAX ? ajusterNiveaux(maison.plan, essai) : maison.plan);
+  const svg = plan && dessinerMaquette(plan, { indexNiveau: niveau === null ? undefined : Number(niveau), terrainM2: maison.terrainM2 });
   if (!svg) return new Response(null, { status: 404 });
   return new Response(svg, {
     headers: {

@@ -48,7 +48,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
       url={urlMaquetteProjet(projet)}
       retour={{ href: "/", libelle: "Tes maisons" }}
       titre={projet.nom}
-      detail={`${formaterM2(Number(projet.surfaceBatieM2))} bâtis, ${libelleChambres(resume.nbChambres)}`}
+      detail={`${formaterM2(Number(projet.surfaceBatieM2))} au sol, ${resume.nbNiveaux > 1 ? `${libelleNiveaux(resume.nbNiveaux)}, ` : ""}${libelleChambres(resume.nbChambres)}`}
     >
       <Devis estimation={calculerCout(projet, catalogues, calculerMetre(plan))} />
       <div className="mt-5 border-t border-border pt-5">

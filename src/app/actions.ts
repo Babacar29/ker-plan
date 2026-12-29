@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { modeBriquesEnum, sessions, standingEnum, typeStructureEnum, typeToitureEnum, users } from "@/db/schema";
 import { and, eq, ne } from "drizzle-orm";
+import { NIVEAUX_MAX } from "@/lib/plan-vectoriel/etages";
 import { exigerSession } from "@/lib/acces";
 import { cookies } from "next/headers";
 import { creerProjet, supprimerProjet, modifierProjet, dupliquerProjet, ErreurProjet, type CreationProjet } from "@/lib/projets";
@@ -27,6 +28,7 @@ const SchemaProjet = z.object({
   standing: z.enum(standingEnum.enumValues),
   modeBriques: z.enum(modeBriquesEnum.enumValues),
   planReferenceId: z.number().int().nullable(),
+  nbNiveaux: z.number().int().min(1).max(NIVEAUX_MAX).nullable(),
 });
 
 /** Exécute une écriture de projet ; un refus métier devient un message, le reste remonte. */
