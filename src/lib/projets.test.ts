@@ -6,6 +6,7 @@ import { hashMotDePasse } from "./auth";
 import { creerPlanReference, supprimerPlanReference, validerPlanReference } from "./banque-plans";
 import { importerOpenPlan3D } from "./plan-vectoriel/import-openplan3d";
 import { EXEMPLE_VILLA_OPENPLAN3D } from "./plan-vectoriel/exemple-villa";
+import { usagesChoisis } from "./plan-vectoriel/etages";
 import { estPlanVectoriel } from "./plan-vectoriel/metre";
 import { creerProjet, dupliquerProjet, modifierProjet, obtenirProjet, listerProjets, supprimerProjet, type CreationProjet } from "./projets";
 
@@ -17,6 +18,7 @@ const INPUT_BASE: CreationProjet = {
   standing: "moyen",
   modeBriques: "usine",
   planReferenceId: null,
+  nbNiveaux: null,
 };
 
 const { plan: PLAN } = importerOpenPlan3D(EXEMPLE_VILLA_OPENPLAN3D);
@@ -63,6 +65,29 @@ describe("creerProjet", () => {
     // L'image d'origine sert au contrôle du tracé, pas au projet.
     expect(JSON.stringify(projet.planGenere)).not.toContain("imageFond");
   });
+
+  it("ajoute et retire des étages, puis revient au plan du catalogue", async () => {
+    const projet = await creerProjet({ ...INPUT_BASE, nbNiveaux: 3 }, testUserId);
+    createdProjetIds.push(projet.id);
+    const niveaux = async () => {
+      const p = (await obtenirProjet(projet.id, testUserId))!;
+      return [p.nbNiveaux, estPlanVectoriel(p.planGenere) && p.planGenere.niveaux.length];
+    };
+    expect(await niveaux()).toEqual([3, 3]);
+    await modifierProjet(projet.id, { ...INPUT_BASE, nbNiveaux: 1 }, testUserId);
+    expect(await niveaux()).toEqual([1, 1]);
+    await modifierProjet(projet.id, { ...INPUT_BASE, nbNiveaux: 2 }, testUserId);
+    expect(await niveaux()).toEqual([2, 2]);
+    expect((await obtenirProjet(projet.id, testUserId))!.planGenere).toMatchObject({ niveaux: [{}, { nom: PLAN.niveaux[1].nom }] });
+  }, 20_000);
+
+  it("garde l'usage choisi pour une pièce d'étage", async () => {
+    const piece = PLAN.niveaux[1].pieces.find((p) => !p.exterieure && p.type !== "bureau")!;
+    const projet = await creerProjet({ ...INPUT_BASE, usages: { [piece.id]: "bureau" } }, testUserId);
+    createdProjetIds.push(projet.id);
+    const relu = (await obtenirProjet(projet.id, testUserId))!.planGenere;
+    expect(estPlanVectoriel(relu) && usagesChoisis(relu)).toEqual({ [piece.id]: "bureau" });
+  }, 20_000);
 
   it("refuse un projet sans plan, avec un brouillon ou sur un terrain trop petit", async () => {
     await expect(creerProjet({ ...INPUT_BASE, planReferenceId: null }, testUserId)).rejects.toThrow("Choisis un plan");

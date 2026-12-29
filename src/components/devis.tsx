@@ -3,7 +3,7 @@ import type { EstimationCout, LigneCout } from "@/lib/cost-engine";
 import { formaterFcfa, quantite } from "@/lib/format";
 
 /** Total, répartition et détail, du poste le plus cher au moins cher. */
-export function Devis({ estimation, toitureTuile = false }: { estimation: EstimationCout; toitureTuile?: boolean }) {
+export function Devis({ estimation }: { estimation: EstimationCout }) {
   const { totalFcfa, totalMateriauxFcfa, totalMainOeuvreFcfa } = estimation;
   const part = totalFcfa > 0 ? Math.round((totalMateriauxFcfa / totalFcfa) * 100) : 0;
 
@@ -21,8 +21,7 @@ export function Devis({ estimation, toitureTuile = false }: { estimation: Estima
       <Groupe titre="Main d'œuvre" part={100 - part} couleur="bg-ocre" total={totalMainOeuvreFcfa} lignes={estimation.postesMainOeuvre} />
 
       <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-        Surfaces mesurées sur le plan, prix indicatifs du marché. Le jardin, la clôture, les arbres et les meubles dessinés sont un décor. Non compris non plus : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires
-        {toitureTuile ? ", ainsi que les tuiles et leur charpente" : ""}.
+        Surfaces mesurées sur le plan, prix indicatifs du marché. Le jardin, la clôture, les arbres et les meubles dessinés sont un décor. Non compris non plus : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires.
       </p>
     </div>
   );

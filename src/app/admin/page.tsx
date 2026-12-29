@@ -3,11 +3,12 @@ import { ChevronRight } from "lucide-react";
 import { PageAdmin } from "@/components/admin/elements";
 import { exigerAdmin } from "@/lib/acces";
 import { ALERTE_FIN_JOURS, chiffresCles, listerComptes } from "@/lib/admin";
+import { compterPrixADemander } from "@/lib/params";
 import { formaterDate, formaterFcfa, nombre } from "@/lib/format";
 
 export default async function AdminPage() {
   await exigerAdmin();
-  const [c, derniers] = await Promise.all([chiffresCles(), listerComptes()]);
+  const [c, derniers, prixADemander] = await Promise.all([chiffresCles(), listerComptes(), compterPrixADemander()]);
 
   const chiffres = [
     { libelle: "Encaissé ce mois-ci", valeur: formaterFcfa(c.encaisseMois), detail: `${formaterFcfa(c.encaisseMoisPrecedent)} le mois dernier`, href: "/admin/paiements" },
@@ -33,12 +34,13 @@ export default async function AdminPage() {
           <h2 className="mb-3 text-[21px] font-semibold tracking-tight">À faire</h2>
           <ul className="divide-y divide-border border-y border-border">
             {c.plansARelire > 0 && <Tache href="/banque-plans">{c.plansARelire} plan{c.plansARelire > 1 ? "s" : ""} à relire avant publication</Tache>}
+            {prixADemander > 0 && <Tache href="/admin/prix">{prixADemander} prix à demander à des artisans et fournisseurs</Tache>}
             {c.finProche.map((x) => (
               <Tache key={x.id} href={`/admin/clients/${x.id}`}>
                 <span className="break-all">{x.email}</span> : abonnement jusqu&apos;au {formaterDate(x.finLe!)}
               </Tache>
             ))}
-            {c.plansARelire === 0 && c.finProche.length === 0 && (
+            {c.plansARelire === 0 && prixADemander === 0 && c.finProche.length === 0 && (
               <li className="py-3 text-[15px] text-muted-foreground">Rien d&apos;urgent. Aucun abonnement ne se termine dans les {ALERTE_FIN_JOURS} jours.</li>
             )}
           </ul>

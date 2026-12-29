@@ -91,6 +91,10 @@ export const materiaux = pgTable("materiaux", {
   libelle: text("libelle").notNull(),
   prixUnitaireFcfa: numeric("prix_unitaire_fcfa", { precision: 12, scale: 2 }).notNull(),
   unite: text("unite").notNull(),
+  /** Artisan ou commerçant à qui demander ce prix. Nul : rien à demander. */
+  aDemanderA: text("a_demander_a"),
+  /** Prix reçu d'un vrai fournisseur. Nul avec `aDemanderA` : le prix est encore une estimation. */
+  confirmeLe: timestamp("confirme_le"),
 });
 
 /** Forfaits main d'œuvre par corps de métier, en FCFA/m² construit. */

@@ -3,6 +3,8 @@ import { formules, projets, users, type Projet, type NouveauProjet } from "@/db/
 import { eq, desc, and, count } from "drizzle-orm";
 import { obtenirPlanReference } from "./banque-plans";
 import { formuleEffective } from "./formules";
+import { ajusterNiveaux, appliquerUsages } from "./plan-vectoriel/etages";
+import type { UsagesPieces } from "./plan-vectoriel/types-espace";
 import { estPlanVectoriel, resumerPlan } from "./plan-vectoriel/metre";
 import type { PlanVectoriel } from "./plan-vectoriel/types";
 
@@ -15,6 +17,10 @@ export type CreationProjet = {
   modeBriques: NouveauProjet["modeBriques"];
   /** Plan du catalogue. Nul seulement pour garder le plan déjà enregistré d'un projet. */
   planReferenceId: number | null;
+  /** Niveaux voulus, rez-de-chaussée compris. Nul : ceux du plan. */
+  nbNiveaux: number | null;
+  /** Usages choisis pour des pièces d'étage. */
+  usages?: UsagesPieces;
 };
 
 /** Refus à montrer tel quel à l'utilisateur. */
@@ -25,7 +31,7 @@ function copierPlan(plan: PlanVectoriel): PlanVectoriel {
   return { ...plan, niveaux: plan.niveaux.map((n) => ({ ...n, imageFond: undefined })) };
 }
 
-/** Champs déduits du plan choisi : surface à bâtir et niveaux viennent du plan, jamais d'une saisie. */
+/** Champs déduits du plan choisi : la surface à bâtir vient du plan, jamais d'une saisie. */
 async function champsDuPlan(input: CreationProjet, planActuel?: unknown) {
   let plan: PlanVectoriel;
   if (input.planReferenceId !== null) {
@@ -39,6 +45,9 @@ async function champsDuPlan(input: CreationProjet, planActuel?: unknown) {
   } else {
     throw new ErreurProjet("Choisis un plan du catalogue.");
   }
+
+  if (input.nbNiveaux !== null) plan = ajusterNiveaux(plan, input.nbNiveaux);
+  plan = appliquerUsages(plan, input.usages);
 
   const resume = resumerPlan(plan);
   // Cours et patios compris : ils ne sont pas construits, mais ils occupent le terrain.

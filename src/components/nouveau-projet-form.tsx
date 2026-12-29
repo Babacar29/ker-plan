@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { creerProjetAction, modifierProjetAction } from "@/app/actions";
 import { PleinEcran } from "@/components/plein-ecran";
 import { VisionneusePlan } from "@/components/plan-vectoriel/visionneuse-plan";
@@ -13,8 +13,10 @@ import { Label } from "@/components/ui/label";
 import type { Projet } from "@/db/schema";
 import type { PlanCatalogue } from "@/lib/banque-plans";
 import { calculerCout, type Catalogues } from "@/lib/cost-engine";
-import { BRIQUES, CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, nombre, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
+import { BRIQUES, CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, libelleNiveaux, nombre, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
 import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
+import { ajusterNiveaux, appliquerUsages, NIVEAUX_MAX, piecesModifiables, remarquesEtages, usagesChoisis } from "@/lib/plan-vectoriel/etages";
+import { LIBELLE_TYPE, USAGES, type Usage, type UsagesPieces } from "@/lib/plan-vectoriel/types-espace";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import type { CreationProjet } from "@/lib/projets";
@@ -27,6 +29,10 @@ type Etat = {
   standing: Projet["standing"];
   modeBriques: Projet["modeBriques"];
   planReferenceId: number | null;
+  /** Nul tant qu'on n'y touche pas : chaque maison garde alors ses propres niveaux. */
+  nbNiveaux: number | null;
+  /** Usages changés dans les étages de la maison choisie. */
+  usages: UsagesPieces;
 };
 
 const ETAT_INITIAL: Etat = {
@@ -34,6 +40,8 @@ const ETAT_INITIAL: Etat = {
   surfaceTerrainM2: "",
   ...CHOIX_DEFAUT,
   planReferenceId: null,
+  nbNiveaux: null,
+  usages: {},
 };
 
 function etatDepuisProjet(projet: Projet): Etat {
@@ -45,6 +53,8 @@ function etatDepuisProjet(projet: Projet): Etat {
     standing: projet.standing,
     modeBriques: projet.modeBriques,
     planReferenceId: projet.planReferenceId,
+    nbNiveaux: projet.nbNiveaux,
+    usages: estPlanVectoriel(projet.planGenere) ? usagesChoisis(projet.planGenere) : {},
   };
 }
 
@@ -83,8 +93,15 @@ export function NouveauProjetForm({
       ...(garde && estPlanVectoriel(garde.planGenere) ? [{ id: null, titre: "Plan actuel", plan: garde.planGenere, url: urlMaquetteProjet(garde) }] : []),
       ...plansDisponibles.map((p) => ({ id: p.id, titre: p.nom, plan: p.plan, url: urlMaquettePlan(p.id) })),
     ];
-    return tous.map((p) => ({ ...p, metre: calculerMetre(p.plan), resume: resumerPlan(p.plan) }));
-  }, [projetExistant, plansDisponibles]);
+    return tous.map((p) => {
+      const nb = etat.nbNiveaux ?? p.plan.niveaux.length;
+      const etages = ajusterNiveaux(p.plan, nb);
+      const usages = p.id === etat.planReferenceId && nb > 1 && Object.keys(etat.usages).length > 0 ? etat.usages : undefined;
+      const plan = appliquerUsages(etages, usages);
+      const url = `${p.url}${etages === p.plan ? "" : `&niveaux=${nb}`}${usages ? `&usages=${encodeURIComponent(JSON.stringify(usages))}` : ""}`;
+      return { ...p, plan, url, etages: etages.niveaux.slice(1), remarques: remarquesEtages(p.plan, nb, usages), metre: calculerMetre(plan), resume: resumerPlan(plan) };
+    });
+  }, [projetExistant, plansDisponibles, etat.nbNiveaux, etat.usages, etat.planReferenceId]);
 
   const nbChambres = [...new Set(mesures.map((p) => p.resume.nbChambres))].sort((a, b) => a - b);
   // Le plan choisi reste visible même si le filtre l'écarte.
@@ -94,12 +111,15 @@ export function NouveauProjetForm({
   const cout = (p: (typeof mesures)[number]) => calculerCout(etat, catalogues, p.metre);
   const estimation = choisi && cout(choisi);
 
+  const nbNiveaux = choisi?.resume.nbNiveaux ?? etat.nbNiveaux ?? 1;
+
   const terrain = Number(etat.surfaceTerrainM2);
   const occupeM2 = choisi ? choisi.resume.largeurM * choisi.resume.profondeurM : 0;
   const terrainTropPetit = terrain > 0 && occupeM2 > terrain;
 
   function choisirApercu() {
     if (!apercu) return;
+    if (apercu.id !== etat.planReferenceId) majChamp("usages", {});
     majChamp("planReferenceId", apercu.id);
     setIndexApercu(null);
   }
@@ -180,7 +200,7 @@ export function NouveauProjetForm({
                     <span className="truncate">{p.titre}</span>
                   </span>
                   <span className={`block text-sm ${actif ? "" : "text-muted-foreground"}`}>
-                    {formaterM2(p.resume.empriseM2)} au sol, {libelleChambres(p.resume.nbChambres)}
+                    {formaterM2(p.resume.empriseM2)} au sol, {p.resume.nbNiveaux > 1 && `${libelleNiveaux(p.resume.nbNiveaux)}, `}{libelleChambres(p.resume.nbChambres)}
                   </span>
                   <span className="mt-0.5 block text-[21px] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">{formaterFcfa(cout(p).totalFcfa)}</span>
                 </span>
@@ -214,23 +234,63 @@ export function NouveauProjetForm({
                 `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
             </p>
           </div>
+          <div role="group" aria-labelledby="titre-etages">
+            <p id="titre-etages" className="mb-2 text-sm font-semibold">Étages</p>
+            <div className="flex h-13 items-center justify-between rounded-[14px] border border-input p-1">
+              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Retirer un étage" disabled={nbNiveaux <= 1} onClick={() => majChamp("nbNiveaux", nbNiveaux - 1)}>
+                <Minus className="size-5" />
+              </Button>
+              <output className="font-semibold" aria-live="polite">{libelleNiveaux(nbNiveaux)}</output>
+              <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Ajouter un étage" disabled={nbNiveaux >= NIVEAUX_MAX} onClick={() => majChamp("nbNiveaux", nbNiveaux + 1)}>
+                <Plus className="size-5" />
+              </Button>
+            </div>
+            <div className="mt-2 space-y-1.5 text-[13px] text-muted-foreground">
+              {choisi && choisi.remarques.length > 0 && <p>Un étage ajouté reprend les pièces du dessous.</p>}
+              {choisi?.remarques.map((r) => <p key={r} className="font-medium text-foreground">{r}</p>)}
+            </div>
+            {choisi?.etages.map((n, i) => (
+              <details key={n.id} className="group mt-3 rounded-[14px] border border-input">
+                <summary className="flex h-12 cursor-pointer list-none items-center justify-between rounded-[14px] px-4 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                  Pièces du {n.nom.charAt(0).toLowerCase() + n.nom.slice(1)}
+                  <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="space-y-2 px-4 pb-4">
+                  {piecesModifiables(n).map((p) => (
+                    <label key={p.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0">
+                        {p.nom} <span className="whitespace-nowrap text-muted-foreground">{nombre(p.surfaceNetteM2, 1)} m²</span>
+                      </span>
+                      <select
+                        value={choisi.plan.niveaux[i + 1].pieces.find((q) => q.id === p.id)?.type}
+                        onChange={(e) => majChamp("usages", { ...etat.usages, [p.id]: e.target.value as Usage })}
+                        className="h-11 w-40 shrink-0 rounded-[14px] border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm"
+                      >
+                        {USAGES.map((u) => <option key={u} value={u}>{LIBELLE_TYPE[u]}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
+          <Choix nom="structure" legende="Murs" options={STRUCTURES} valeur={etat.typeStructure} onChange={(v) => majChamp("typeStructure", v)} />
           <Choix
-            nom="toiture"
-            legende="Toiture"
-            options={TOITURES}
-            valeur={etat.typeToiture}
-            onChange={(v) => majChamp("typeToiture", v)}
-            aide={etat.typeToiture === "tuile" ? "Le prix des tuiles et de leur charpente n'est pas encore compté." : undefined}
+            nom="briques"
+            legende="Parpaings"
+            options={BRIQUES}
+            valeur={etat.modeBriques}
+            onChange={(v) => majChamp("modeBriques", v)}
+            aide={etat.typeStructure === "parpaing" ? undefined : "Le bas des murs, au contact du sol, reste en parpaing."}
           />
-          <Choix nom="briques" legende="Briques" options={BRIQUES} valeur={etat.modeBriques} onChange={(v) => majChamp("modeBriques", v)} />
-          <Choix nom="structure" legende="Structure" options={STRUCTURES} valeur={etat.typeStructure} onChange={(v) => majChamp("typeStructure", v)} />
+          <Choix nom="toiture" legende="Toiture" options={TOITURES} valeur={etat.typeToiture} onChange={(v) => majChamp("typeToiture", v)} />
           <Choix
             nom="standing"
             legende="Finitions"
             options={STANDINGS}
             valeur={etat.standing}
             onChange={(v) => majChamp("standing", v)}
-            aide="La structure et les finitions sont notées sur le projet, sans changer le prix pour l'instant."
+            aide="Carrelage, peinture, portes et fenêtres."
           />
         </div>
 
@@ -272,7 +332,7 @@ export function NouveauProjetForm({
             </>
           }
         >
-          <VisionneusePlan key={apercu.id ?? "actuel"} plan={apercu.plan} vueInitiale="2d" fondInitial={false} />
+          <VisionneusePlan key={`${apercu.id}-${apercu.resume.nbNiveaux}`} plan={apercu.plan} vueInitiale="2d" fondInitial={false} />
         </PleinEcran>
       )}
     </form>

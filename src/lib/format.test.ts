@@ -11,7 +11,7 @@ describe("textes affichés", () => {
   });
 
   it("nomme les niveaux et les chambres", () => {
-    expect([1, 2, 3].map(libelleNiveaux)).toEqual(["Plain-pied", "R+1", "R+2"]);
+    expect([1, 2, 3].map(libelleNiveaux)).toEqual(["Plain-pied", "1 étage", "2 étages"]);
     expect([0, 1, 2].map(libelleChambres)).toEqual(["Sans chambre", "1 chambre", "2 chambres"]);
   });
 });

@@ -9,7 +9,7 @@ const jour = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", 
 const jourEtHeure = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" });
 export const formaterDate = (d: Date) => jour.format(d);
 export const formaterDateHeure = (d: Date) => jourEtHeure.format(d);
-export const libelleNiveaux = (nb: number) => (nb <= 1 ? "Plain-pied" : `R+${nb - 1}`);
+export const libelleNiveaux = (nb: number) => (nb <= 1 ? "Plain-pied" : `${nb - 1} étage${nb > 2 ? "s" : ""}`);
 export const libelleChambres = (nb: number) => (nb === 0 ? "Sans chambre" : `${nb} chambre${nb > 1 ? "s" : ""}`);
 
 /** « 365 sacs », « 1 sac », « 15,4 m² » : seules les unités écrites en toutes lettres s'accordent. */
@@ -27,4 +27,4 @@ export const STRUCTURES = {
 } as const;
 export const TOITURES = { dalle_beton: "Dalle béton", tole_bac_alu: "Tôle bac alu", tuile: "Tuile" } as const;
 export const STANDINGS = { economique: "Économique", moyen: "Moyen", haut: "Haut standing" } as const;
-export const BRIQUES = { usine: "Achetées à l'usine", fabrique: "Fabriquées sur site" } as const;
+export const BRIQUES = { usine: "Achetés à l'usine", fabrique: "Fabriqués sur site" } as const;

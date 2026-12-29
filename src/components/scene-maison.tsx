@@ -36,7 +36,7 @@ export function SceneMaison({
   children: ReactNode;
 }) {
   const [vue, setVue] = useState<"maison" | "2d" | "visite" | null>(null);
-  const [indexNiveau, setIndexNiveau] = useState(0);
+  const [indexNiveau, setIndexNiveau] = useState(plan.niveaux.length - 1);
   const fermer = () => setVue(null);
 
   return (
@@ -69,14 +69,14 @@ export function SceneMaison({
             <Ruler className="size-5" /> Plan coté
           </Button>
           {plan.niveaux.length > 1 && (
-            <div role="group" aria-label="Niveau montré" className="flex h-12 gap-1 rounded-[14px] bg-background p-1 max-sm:w-full">
+            <div role="group" aria-label="Niveau montré" className="grid grid-cols-2 gap-1 rounded-[14px] bg-background p-1 max-sm:w-full sm:flex">
               {plan.niveaux.map((n) => (
                 <button
                   key={n.id}
                   type="button"
                   aria-pressed={n.index === indexNiveau}
                   onClick={() => setIndexNiveau(n.index)}
-                  className={`flex-1 rounded-[10px] px-4 text-[15px] font-semibold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${n.index === indexNiveau ? "bg-muted" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`h-10 flex-1 rounded-[10px] px-3.5 text-[15px] font-semibold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${n.index === indexNiveau ? "bg-muted" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {n.nom}
                 </button>

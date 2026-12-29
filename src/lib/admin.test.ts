@@ -56,7 +56,7 @@ beforeAll(async () => {
   formuleId = (await listerFormules()).find((f) => f.nom === PREFIXE)!.id;
   planId = (await creerPlanReference({ plan: importerOpenPlan3D(EXEMPLE_VILLA_OPENPLAN3D).plan, avertissements: [] })).id;
   await validerPlanReference(planId);
-  projet = { nom: "Maison", surfaceTerrainM2: 300, typeStructure: "parpaing", typeToiture: "dalle_beton", standing: "moyen", modeBriques: "usine", planReferenceId: planId };
+  projet = { nom: "Maison", surfaceTerrainM2: 300, typeStructure: "parpaing", typeToiture: "dalle_beton", standing: "moyen", modeBriques: "usine", nbNiveaux: null, planReferenceId: planId };
 }, 30_000);
 
 afterAll(async () => {

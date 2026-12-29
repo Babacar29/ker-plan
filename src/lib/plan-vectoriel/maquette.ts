@@ -24,6 +24,7 @@ const MUR = "#fbf7ef";
 const CLOTURE = "#f4efe4";
 const DALLE = "#d8d0c0";
 const VERRE = "#8cc4dc";
+const PORTE = "#9a6b45";
 const MARCHE = "#e9e4da";
 const GAZON = "#9cc26f";
 const ALLEE = "#e6dcc6";
@@ -96,21 +97,25 @@ export function margeTerrain(largeurM: number, profondeurM: number, terrainM2?: 
   return Math.min(MARGE_MAX_M, Math.max(0.4, marge));
 }
 
-function volumes(niveau: Niveau): Prisme[] {
+/** `ferme` : un niveau sous un autre, murs entiers et sans rien dedans. */
+function volumes(niveau: Niveau, ferme = false): Prisme[] {
+  const coupe = ferme ? niveau.hauteurMursM : COUPE_M;
   const prismes: Prisme[] = [];
   const ajouter = (base: Point[], bas: number, haut: number, reste: Pick<Prisme, "couleur" | "opacite" | "mur">) => {
-    const h = Math.min(haut, COUPE_M);
+    const h = Math.min(haut, coupe);
     if (h - bas > 0.004) prismes.push({ base: orienter(base), bas, haut: h, ...reste });
   };
 
   const ext = prolongements(niveau);
   for (const mur of niveau.murs) {
-    const { pleins, baies } = decouperMur(mur, niveau.ouvertures, ext.get(mur.id) ?? { a: 0, b: 0 }, COUPE_M);
+    const { pleins, baies } = decouperMur(mur, niveau.ouvertures, ext.get(mur.id) ?? { a: 0, b: 0 }, coupe);
     for (const t of pleins) ajouter(rectangleTroncon(mur, t.debut, t.fin), t.bas, t.haut, { couleur: MUR, mur: true });
     for (const { ouverture: o, debut, fin } of baies) {
-      if (o.nature === "fenetre") ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), o.allegeM, o.allegeM + o.hauteurM, { couleur: VERRE, opacite: 0.55 });
+      if (o.nature === "fenetre") ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), o.allegeM, o.allegeM + o.hauteurM, { couleur: VERRE, opacite: ferme ? undefined : 0.55 });
+      else if (ferme && o.nature === "porte") ajouter(rectangleTroncon({ ...mur, epaisseurM: 0.06 }, debut, fin), 0, o.hauteurM, { couleur: o.variante === "sliding" ? VERRE : PORTE });
     }
   }
+  if (ferme) return prismes;
 
   for (const e of niveau.escaliers) {
     if (e.sens !== "monte") continue;
@@ -206,11 +211,12 @@ function ordonner(prismes: Prisme[], ecran: (p: Point, z: number) => Ecran): Pri
   return suite;
 }
 
-/** Document SVG complet, fond transparent. Un étage est montré sans le terrain. */
-export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = 0, terrainM2 }: { indexNiveau?: number; terrainM2?: number } = {}): string | null {
+/** Document SVG complet, fond transparent : la maison jusqu'au niveau demandé, celui-ci ouvert. Par défaut, le plus haut. */
+export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.niveaux.length - 1, terrainM2 }: { indexNiveau?: number; terrainM2?: number } = {}): string | null {
   const niveau = plan.niveaux[indexNiveau];
   if (!niveau?.murs.length) return null;
-  const b = emprise(niveau);
+  const rdc = plan.niveaux[0];
+  const b = emprise(rdc.murs.length ? rdc : niveau);
   const centre = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
   const ecran = (p: Point, z = 0): Ecran => {
     const [x, y] = [p.x - centre.x, p.y - centre.y];
@@ -228,7 +234,7 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = 0, terrain
     points.forEach(inclure);
     return `<polygon points="${suite(points)}" fill="${couleur}"${opacite ? ` fill-opacity="${opacite}"` : ` stroke="${couleur}"`}/>`;
   };
-  const cotes = (p: Prisme) =>
+  const cotes = (p: Prisme, e = ecran) =>
     p.base
       .map((q, i) => {
         const r = p.base[(i + 1) % p.base.length];
@@ -236,16 +242,16 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = 0, terrain
         const n = { x: (r.y - q.y) / l, y: (q.x - r.x) / l };
         if (n.x * REGARD.x + n.y * REGARD.y <= 0.01) return "";
         const clarte = 0.87 + 0.12 * (n.x * LUMIERE.x + n.y * LUMIERE.y);
-        return polygone([ecran(q, p.bas), ecran(r, p.bas), ecran(r, p.haut), ecran(q, p.haut)], ombrer(p.couleur, clarte), p.opacite);
+        return polygone([e(q, p.bas), e(r, p.bas), e(r, p.haut), e(q, p.haut)], ombrer(p.couleur, clarte), p.opacite);
       })
       .join("");
-  const dessus = (p: Prisme) => polygone(p.base.map((q) => ecran(q, p.haut)), p.mur ? "#ffffff" : p.couleur, p.opacite);
+  const dessus = (p: Prisme, e = ecran) => polygone(p.base.map((q) => e(q, p.haut)), p.mur ? "#ffffff" : p.couleur, p.opacite);
   const volume = (p: Prisme) => cotes(p) + dessus(p);
-  const ombre = (base: Point[], h: number) => enveloppe([...base.map((p) => ecran(p)), ...base.map((p) => ecran({ x: p.x + OMBRE.x * h, y: p.y + OMBRE.y * h }))]);
+  const ombre = (base: Point[], h: number, e = ecran) => enveloppe([...base.map((p) => e(p)), ...base.map((p) => e({ x: p.x + OMBRE.x * h, y: p.y + OMBRE.y * h }))]);
 
   let fond = "";
   let devant = "";
-  if (indexNiveau === 0) {
+  {
     const m = margeTerrain(b.maxX - b.minX, b.maxY - b.minY, terrainM2);
     const g = { x0: b.minX - m, y0: b.minY - m, x1: b.maxX + m, y1: b.maxY + m };
     const cloture = (xa: number, ya: number, xb: number, yb: number) => volume({ base: rectangle(xa, ya, xb, yb), bas: SOL_M, haut: 0.75, couleur: CLOTURE });
@@ -276,18 +282,40 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = 0, terrain
   }
 
   const dalle = rectangle(b.minX - 0.25, b.minY - 0.25, b.maxX + 0.25, b.maxY + 0.25);
-  const prismes = volumes(niveau);
-  const coupes = (p: Prisme) => Boolean(p.mur) && p.haut >= COUPE_M - 1e-6;
-  const auSol = ombre(dalle, 1.9);
+  const altitude = (n: Niveau) => n.elevationM - rdc.elevationM;
+  const auSol = ombre(dalle, 1.9 + altitude(niveau));
   auSol.forEach(inclure);
   fond += `<polygon points="${suite(auSol)}" fill="#14210f" opacity=".2"/>`;
   fond += cotes({ base: dalle, bas: SOL_M, haut: 0, couleur: DALLE }) + polygone(dalle.map((p) => ecran(p)), DALLE);
-  for (const p of niveau.pieces) fond += polygone(p.contour.map((q) => ecran(q)), SOLS[p.type] ?? SOL_DEFAUT);
-  const ombres = prismes.filter((p) => p.mur).map((p) => `<polygon points="${suite(ombre(p.base, p.haut))}"/>`).join("");
-  fond += `<clipPath id="dalle"><polygon points="${suite(dalle.map((p) => ecran(p)))}"/></clipPath><g clip-path="url(#dalle)" fill="#2a1d10" opacity=".16">${ombres}</g>`;
-  const maison = ordonner(prismes, ecran).map((p) => cotes(p) + (coupes(p) ? "" : dessus(p))).join("");
+
+  // De bas en haut : ce qui est au-dessus cache toujours ce qui est dessous.
+  let maison = "";
+  for (const n of plan.niveaux.slice(0, indexNiveau)) {
+    const e = (p: Point, z = 0) => ecran(p, z + altitude(n));
+    const dessusN = plan.niveaux[n.index + 1];
+    for (const p of n.pieces) maison += polygone(p.contour.map((q) => e(q)), SOLS[p.type] ?? SOL_DEFAUT);
+    maison += ordonner(volumes(n, true), e).map((p) => cotes(p, e) + dessus(p, e)).join("");
+    const planchers = [...n.pieces.filter((p) => !p.exterieure), ...dessusN.pieces].map((p): Prisme => ({
+      base: orienter(p.contour),
+      bas: n.hauteurMursM,
+      haut: dessusN.elevationM - n.elevationM,
+      couleur: DALLE,
+    }));
+    maison += planchers.map((p) => cotes(p, e)).join("") + planchers.map((p) => dessus(p, e)).join("");
+  }
+
+  const e = (p: Point, z = 0) => ecran(p, z + altitude(niveau));
+  const prismes = volumes(niveau);
+  const coupes = (p: Prisme) => Boolean(p.mur) && p.haut >= COUPE_M - 1e-6;
+  for (const p of niveau.pieces) maison += polygone(p.contour.map((q) => e(q)), SOLS[p.type] ?? SOL_DEFAUT);
+  const ombres = prismes.filter((p) => p.mur).map((p) => `<polygon points="${suite(ombre(p.base, p.haut, e))}"/>`).join("");
+  // Les ombres des murs restent sur le plancher : au rez-de-chaussée, la dalle ; plus haut, les pièces.
+  const sols = indexNiveau === 0 ? [dalle] : niveau.pieces.map((p) => p.contour);
+  const decoupe = sols.map((s) => `<polygon points="${suite(s.map((p) => e(p)))}"/>`).join("");
+  maison += `<clipPath id="dalle">${decoupe}</clipPath><g clip-path="url(#dalle)" fill="#2a1d10" opacity=".16">${ombres}</g>`;
+  maison += ordonner(prismes, e).map((p) => cotes(p, e) + (coupes(p) ? "" : dessus(p, e))).join("");
   // Rien ne dépasse la coupe : dessinés en dernier, les dessus de murs ferment tous les raccords.
-  const tranches = prismes.filter(coupes).map(dessus).join("");
+  const tranches = prismes.filter(coupes).map((p) => dessus(p, e)).join("");
 
   const [l, h] = [cm(x1 - x0) + 20, cm(y1 - y0) + 20];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}" viewBox="${cm(x0) - 10} ${cm(y0) - 10} ${l} ${h}">${fond}${maison}${tranches}${devant}</svg>`;

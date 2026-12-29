@@ -73,6 +73,8 @@ export interface Piece {
   /** Surface au sol entre les murs : c'est elle qu'un architecte écrit sur son plan. */
   surfaceNetteM2: number;
   murIds: string[];
+  /** Usage changé par le propriétaire du projet, à retrouver quand il le modifie. */
+  usageChoisi?: true;
   /** Surface écrite par le fichier source, pour contrôle. */
   surfaceSourceM2?: number;
 }
