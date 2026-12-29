@@ -17,6 +17,7 @@ import { BRIQUES, CHOIX_DEFAUT, formaterFcfa, formaterM2, libelleChambres, libel
 import { urlMaquettePlan, urlMaquetteProjet } from "@/lib/url-maquette";
 import { ajusterNiveaux, appliquerUsages, NIVEAUX_MAX, piecesModifiables, remarquesEtages, usagesChoisis } from "@/lib/plan-vectoriel/etages";
 import { LIBELLE_TYPE, USAGES, type Usage, type UsagesPieces } from "@/lib/plan-vectoriel/types-espace";
+import { porteEntree, SANS_ENTREE } from "@/lib/plan-vectoriel/entree";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import type { CreationProjet } from "@/lib/projets";
@@ -234,6 +235,7 @@ export function NouveauProjetForm({
                 `${terrainTropPetit ? "Terrain trop petit. " : ""}Cette maison occupe ${nombre(choisi.resume.largeurM, 2)} × ${nombre(choisi.resume.profondeurM, 2)} m, soit ${Math.ceil(occupeM2)} m².`}
             </p>
           </div>
+          {choisi && !porteEntree(choisi.plan) && <p className="rounded-[14px] bg-amber-50 p-4 text-sm text-amber-900">{SANS_ENTREE}</p>}
           <div role="group" aria-labelledby="titre-etages">
             <p id="titre-etages" className="mb-2 text-sm font-semibold">Étages</p>
             <div className="flex h-13 items-center justify-between rounded-[14px] border border-input p-1">

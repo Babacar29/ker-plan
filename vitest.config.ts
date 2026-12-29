@@ -3,6 +3,8 @@ import path from "node:path";
 
 export default defineConfig({
   test: {
+    // Les tests en base passent par le réseau.
+    testTimeout: 20_000,
     environment: "node",
   },
   resolve: {

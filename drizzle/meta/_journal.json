@@ -43,6 +43,13 @@
       "when": 1798504805501,
       "tag": "0005_prix_a_demander",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798547598421,
+      "tag": "0006_variantes_plans",
+      "breakpoints": true
     }
   ]
 }

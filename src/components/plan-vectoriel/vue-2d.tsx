@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode, type SVGProps } from "react";
 import type { Escalier, ImageFond, Mur, Niveau, Point } from "@/lib/plan-vectoriel/types";
+import type { PorteEntree } from "@/lib/plan-vectoriel/entree";
 import { decouperMur, emprise, prolongements, rectangleTroncon, type Baie } from "@/lib/plan-vectoriel/decoupe";
 import { ajoute, distance, mul, normaleGauche, pointEtiquette, sous, unitaire, vectoriel } from "@/lib/plan-vectoriel/geometrie";
 import { COULEUR_PLAN, LIBELLE_TYPE } from "@/lib/plan-vectoriel/types-espace";
@@ -210,15 +211,33 @@ function Cote({ de, a, decalage, texte }: { de: Point; a: Point; decalage: Point
   );
 }
 
+/** Une flèche qui entre dans la maison par la porte principale. */
+function RepereEntree({ entree: { centre, dehors, mur } }: { entree: PorteEntree }) {
+  const cote = normaleGauche(dehors);
+  const a = (loin: number, large = 0) => ajoute(ajoute(centre, mul(dehors, mur.epaisseurM / 2 + loin)), mul(cote, large));
+  const texte = a(Math.abs(dehors.x) > 0.7 ? 0.62 : dehors.y > 0 ? 0.72 : 0.5);
+  return (
+    <g fill="#a92f63" style={{ pointerEvents: "none" }}>
+      <polygon points={pts([a(0.08), a(0.4, 0.22), a(0.4, -0.22)])} />
+      <Texte x={texte.x} y={texte.y} taille={0.28} rotation={Math.abs(dehors.x) > 0.7 ? -90 : undefined} fontWeight={700} textAnchor="middle" paintOrder="stroke" stroke="#ffffff" strokeWidth={5}>
+        Entrée
+      </Texte>
+    </g>
+  );
+}
+
 export function Vue2D({
   niveau,
   niveauDessous,
+  entree,
   cadre,
   afficherFond,
   opaciteFond,
 }: {
   niveau: Niveau;
   niveauDessous?: Niveau;
+  /** Porte principale, à montrer sur le rez-de-chaussée. */
+  entree?: PorteEntree | null;
   cadre: { minX: number; minY: number; maxX: number; maxY: number };
   afficherFond: boolean;
   opaciteFond: number;
@@ -288,6 +307,8 @@ export function Vue2D({
           </g>
         );
       })}
+
+      {entree && <RepereEntree entree={entree} />}
 
       {niveau.murs.length > 0 && (
         <>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Footprints } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { emprisePlan } from "@/lib/plan-vectoriel/decoupe";
+import { porteEntree } from "@/lib/plan-vectoriel/entree";
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { Vue2D } from "./vue-2d";
 import { VisiteGuidee } from "./visite-guidee";
@@ -73,7 +74,7 @@ export function VisionneusePlan({
           </Button>
         )}
         {vue === "2d" ? (
-          <Vue2D niveau={niveau} niveauDessous={plan.niveaux[indexNiveau - 1]} cadre={cadre} afficherFond={afficherFond} opaciteFond={0.6} />
+          <Vue2D niveau={niveau} niveauDessous={plan.niveaux[indexNiveau - 1]} entree={indexNiveau === 0 ? porteEntree(plan) : null} cadre={cadre} afficherFond={afficherFond} opaciteFond={0.6} />
         ) : enVisite ? null : (
           <Vue3D key={vue} plan={plan} indexNiveau={indexNiveau} mode={vue} />
         )}

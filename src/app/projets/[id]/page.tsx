@@ -5,6 +5,7 @@ import { nomPlanReference } from "@/lib/banque-plans";
 import { chargerCatalogues } from "@/lib/params";
 import { calculerCout } from "@/lib/cost-engine";
 import { BRIQUES, formaterM2, libelleChambres, libelleNiveaux, STANDINGS, STRUCTURES, TOITURES } from "@/lib/format";
+import { porteEntree, SANS_ENTREE } from "@/lib/plan-vectoriel/entree";
 import { calculerMetre, estPlanVectoriel, resumerPlan } from "@/lib/plan-vectoriel/metre";
 import { Devis } from "@/components/devis";
 import { Panneau } from "@/components/panneau";
@@ -50,6 +51,7 @@ export default async function ProjetPage({ params }: { params: Promise<{ id: str
       titre={projet.nom}
       detail={`${formaterM2(Number(projet.surfaceBatieM2))} au sol, ${resume.nbNiveaux > 1 ? `${libelleNiveaux(resume.nbNiveaux)}, ` : ""}${libelleChambres(resume.nbChambres)}`}
     >
+      {!porteEntree(plan) && <p className="mb-5 rounded-[14px] bg-amber-50 p-4 text-sm text-amber-900">{SANS_ENTREE}</p>}
       <Devis estimation={calculerCout(projet, catalogues, calculerMetre(plan))} />
       <div className="mt-5 border-t border-border pt-5">
         <Reperes

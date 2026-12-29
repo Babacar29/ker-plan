@@ -1,6 +1,6 @@
 import type { PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { sql } from "drizzle-orm";
-import { boolean, index, pgTable, serial, text, integer, numeric, jsonb, timestamp, pgEnum, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, serial, text, integer, numeric, jsonb, timestamp, pgEnum, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const modeBriquesEnum = pgEnum("mode_briques", ["usine", "fabrique"]);
 export const standingEnum = pgEnum("standing", ["economique", "moyen", "haut"]);
@@ -177,7 +177,18 @@ export const plansReference = pgTable("plans_reference", {
   profondeurM: numeric("profondeur_m", { precision: 10, scale: 2 }),
   nbNiveaux: integer("nb_niveaux").notNull().default(1),
   statut: statutPlanReferenceEnum("statut").notNull().default("brouillon"),
+  /** Plan d'origine dont celui-ci est une variante. Toujours un plan d'origine, jamais une autre variante. */
+  varianteDeId: integer("variante_de_id").references((): AnyPgColumn => plansReference.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** Fichier .openplan.json tel qu'importé, pour le retélécharger et le modifier.
+ * À part, car il contient l'image de fond : la liste du catalogue ne doit pas le charger. */
+export const plansReferenceFichiers = pgTable("plans_reference_fichiers", {
+  planReferenceId: integer("plan_reference_id")
+    .primaryKey()
+    .references(() => plansReference.id, { onDelete: "cascade" }),
+  contenu: text("contenu").notNull(),
 });
 
 /** Ancien format (pièces en rectangles). Plus lu ni écrit par l'application :

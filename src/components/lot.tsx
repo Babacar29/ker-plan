@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 
 /** Une maison sur son terrain, avec son étiquette. `url` nulle : rien à dessiner. */
-export function Lot({ href, url, titre, detail, prix, children }: { href: string; url: string | null; titre: string; detail: string; prix?: string; children?: ReactNode }) {
+export function Lot({ href, url, titre, detail, mention, prix, children }: { href: string; url: string | null; titre: string; detail: string; mention?: string; prix?: string; children?: ReactNode }) {
   return (
     <li className="flex flex-col">
       <Link href={href} className="group relative block rounded-[22px] outline-none focus-visible:ring-3 focus-visible:ring-primary">
@@ -19,6 +19,7 @@ export function Lot({ href, url, titre, detail, prix, children }: { href: string
         <div className="relative -mt-7 w-fit max-w-full rounded-[18px] bg-background px-4 py-3">
           <h2 className="truncate text-[17px] leading-snug font-semibold tracking-tight">{titre}</h2>
           <p className="text-sm text-muted-foreground">{detail}</p>
+          {mention && <p className="truncate text-sm text-muted-foreground">{mention}</p>}
           {prix && <p className="mt-0.5 text-[23px] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">{prix}</p>}
         </div>
       </Link>
