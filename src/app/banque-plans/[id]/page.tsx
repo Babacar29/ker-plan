@@ -26,7 +26,7 @@ export default async function BanquePlanDetailPage({ params }: { params: Promise
   const plan = ligne.planVectoriel;
   const nom = ligne.nom ?? ligne.source ?? `Plan ${ligne.id}`;
   const outils = admin && (
-    <div className="flex gap-1 rounded-[14px] bg-background p-1">
+    <div key="outils" className="flex gap-1 rounded-[14px] bg-background p-1">
       <RenommerPlan id={ligne.id} nom={nom} />
       <SupprimerPlan id={ligne.id} nom={nom} />
     </div>
