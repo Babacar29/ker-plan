@@ -1,8 +1,10 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { modeBriquesEnum, standingEnum, typeStructureEnum, typeToitureEnum } from "@/db/schema";
+import { db } from "@/db";
+import { materiaux, modeBriquesEnum, standingEnum, typeStructureEnum, typeToitureEnum } from "@/db/schema";
 import { calculerCout, type ChoixConstruction, type EstimationCout } from "./cost-engine";
 import { CHOIX_DEFAUT } from "./format";
-import { chargerCatalogues } from "./params";
+import { chargerCatalogues, compterPrixADemander, mettreAJourPrixMateriau } from "./params";
 import type { Metre } from "./plan-vectoriel/metre";
 
 const metre: Metre = {
@@ -31,4 +33,22 @@ describe("prix enregistrés", () => {
     expect(economique).toBeLessThan(moyen);
     expect(moyen).toBeLessThan(haut);
   });
+});
+
+describe("prix à demander", () => {
+  it("quitte la liste une fois confirmé, même sans changer, et jamais à zéro", async () => {
+    const [ligne] = await db.insert(materiaux).values({ cle: `essai-${Date.now()}`, libelle: "Essai", prixUnitaireFcfa: "100", unite: "m²", aDemanderA: "Essai" }).returning();
+    const confirme = async () => (await db.select().from(materiaux).where(eq(materiaux.id, ligne.id)))[0].confirmeLe !== null;
+    try {
+      expect(await compterPrixADemander()).toBeGreaterThanOrEqual(1);
+      await mettreAJourPrixMateriau(ligne.id, 0);
+      expect(await confirme()).toBe(false);
+      await mettreAJourPrixMateriau(ligne.id, 100);
+      expect(await confirme()).toBe(true);
+      await mettreAJourPrixMateriau(ligne.id, 100);
+      expect(await confirme()).toBe(true);
+    } finally {
+      await db.delete(materiaux).where(eq(materiaux.id, ligne.id));
+    }
+  }, 20_000);
 });

@@ -7,7 +7,7 @@ const metre: Metre = {
   surfaceMursM2: 100, surfaceSolsM2: 80, surfaceConstruiteM2: 90, surfaceToitureM2: 50, surfaceDallageM2: 60,
   longueurFondationsM: 40, portesInterieures: 6, portesExterieures: 2, surfaceVitreeM2: 9,
 };
-const materiau = (cle: string, prix: string) => ({ id: 1, cle, libelle: cle, prixUnitaireFcfa: prix, unite: "u" });
+const materiau = (cle: string, prix: string) => ({ id: 1, cle, libelle: cle, prixUnitaireFcfa: prix, unite: "u", aDemanderA: null, confirmeLe: null });
 const ratio = (cle: string, valeur: string) => ({ id: 1, cle, libelle: cle, valeur, unite: "u" });
 const catalogues = {
   materiaux: [materiau("brique_parpaing_usine", "300"), materiau("carrelage_m2_moyen", "6000"), materiau("tole_bac_alu_feuille", "8500"), materiau("porte_interieure", "1000"), materiau("fer_a_beton_kg", "500")],

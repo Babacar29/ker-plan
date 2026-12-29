@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { materiaux, mainOeuvre, ratiosConstruction } from "@/db/schema";
-import { eq, notInArray } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { libelleCorpsMetier } from "./cost-engine";
 
 /** Réglages de l'ancien devis par ratios : ces surfaces sont désormais mesurées sur le plan. */
@@ -16,13 +16,20 @@ export async function chargerCatalogues() {
   return { materiaux: listeMateriaux, mainOeuvre: listeMainOeuvre, ratios: listeRatios };
 }
 
+/** Prix encore estimés, ou inconnus, à demander à un artisan ou un commerçant. */
+export async function compterPrixADemander(): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(materiaux).where(and(isNotNull(materiaux.aDemanderA), isNull(materiaux.confirmeLe)));
+  return r.n;
+}
+
 /** Chaque réglage renvoie ce qui a changé, pour le journal ; null si la ligne n'existe plus. */
 export type Changement = { libelle: string; avant: number; apres: number } | null;
 
+/** Un prix à demander, une fois saisi ou validé tel quel, est tenu pour confirmé. */
 export async function mettreAJourPrixMateriau(id: number, prix: number): Promise<Changement> {
   const [avant] = await db.select().from(materiaux).where(eq(materiaux.id, id));
   if (!avant) return null;
-  await db.update(materiaux).set({ prixUnitaireFcfa: String(prix) }).where(eq(materiaux.id, id));
+  await db.update(materiaux).set({ prixUnitaireFcfa: String(prix), confirmeLe: avant.aDemanderA && prix > 0 ? new Date() : null }).where(eq(materiaux.id, id));
   return { libelle: avant.libelle, avant: Number(avant.prixUnitaireFcfa), apres: prix };
 }
 
