@@ -12,7 +12,7 @@ export default async function NouveauProjetPage({ searchParams }: { searchParams
   const planInitialId = plansDisponibles.find((p) => p.id === Number(plan))?.id ?? null;
 
   return (
-    <main className="fond-herbe flex-1">
+    <main className="fond-marque flex-1">
       <div className="mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-6 lg:py-4 lg:pr-4">
         <NouveauProjetForm plansDisponibles={plansDisponibles} catalogues={catalogues} planInitialId={planInitialId} />
       </div>

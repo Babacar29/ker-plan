@@ -27,12 +27,12 @@ const CLOTURE = "#f4efe4";
 const DALLE = "#d8d0c0";
 const VERRE = "#8cc4dc";
 const PORTE = "#9a6b45";
-/** La porte du logo. */
-const PORTE_ENTREE = "#d84f86";
+/** Le jaune de la porte du logo. */
+const PORTE_ENTREE = "#ffc42e";
 const MARCHE = "#e9e4da";
-const GAZON = "#9cc26f";
+const GAZON = "#a9cd7c";
 const ALLEE = "#e6dcc6";
-const [VERT, VERT_CLAIR, BOUGAINVILLIER] = ["#5d9a4b", "#6fab52", "#d84f86"];
+const [VERT, VERT_CLAIR, FLEURS] = ["#5d9a4b", "#6fab52", "#ffc42e"];
 const SOLS: Partial<Record<TypeEspace, string>> = {
   salon: "#d9b88c",
   salle_a_manger: "#d9b88c",
@@ -312,8 +312,8 @@ export function dessinerMaquette(plan: PlanVectoriel, { indexNiveau = plan.nivea
         );
       };
       const d = m / 2;
-      fond += arbre(g.x0 + d, g.y0 + d, 1, VERT) + arbre(centre.x + 1, g.y0 + d, 0.8, VERT_CLAIR) + arbre(g.x1 - d, g.y0 + d, 1, VERT) + arbre(g.x0 + d, centre.y + 1, 0.78, BOUGAINVILLIER);
-      devant += arbre(g.x1 - d, centre.y + 3, 0.62, VERT_CLAIR) + arbre(g.x0 + d, g.y1 - d, 0.66, VERT) + arbre(g.x1 - d, g.y1 - d, 0.7, BOUGAINVILLIER);
+      fond += arbre(g.x0 + d, g.y0 + d, 1, VERT) + arbre(centre.x + 1, g.y0 + d, 0.8, VERT_CLAIR) + arbre(g.x1 - d, g.y0 + d, 1, VERT) + arbre(g.x0 + d, centre.y + 1, 0.78, FLEURS);
+      devant += arbre(g.x1 - d, centre.y + 3, 0.62, VERT_CLAIR) + arbre(g.x0 + d, g.y1 - d, 0.66, VERT) + arbre(g.x1 - d, g.y1 - d, 0.7, FLEURS);
     }
     devant += cloture(g.x1 - e, g.y0, g.x1, g.y1) + cloture(g.x0, g.y1 - e, xPortail - 1.2, g.y1) + cloture(xPortail + 1.2, g.y1 - e, g.x1, g.y1);
   }

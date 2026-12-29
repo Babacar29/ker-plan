@@ -1,16 +1,19 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
-import { Hanken_Grotesk } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Gabarito } from "next/font/google";
 import { Menu } from "@/components/menu";
 import { getSession } from "@/lib/auth";
 import "./globals.css";
 
-const police = Hanken_Grotesk({ variable: "--font-sans", subsets: ["latin"] });
+const police = Gabarito({ variable: "--font-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Kër Plan",
   description: "Dessine ta maison, connais son prix, avant de poser la première pierre.",
 };
+
+/** Barre du navigateur sur téléphone. */
+export const viewport: Viewport = { themeColor: "#006a70" };
 
 /** Affiche seulement le lien Admin : l'accès, lui, se vérifie dans chaque page. */
 async function MenuSession() {

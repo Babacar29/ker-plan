@@ -40,7 +40,7 @@ export function SceneMaison({
   const fermer = () => setVue(null);
 
   return (
-    <main className="fond-herbe flex-1 lg:flex lg:h-dvh lg:flex-none lg:overflow-hidden">
+    <main className="fond-marque flex-1 lg:flex lg:h-dvh lg:flex-none lg:overflow-hidden">
       <div className="relative flex min-w-0 flex-1 flex-col px-4 pt-5 sm:px-6 lg:py-7">
         <div className="relative z-10 self-start">
           <Link href={retour.href} className="-ml-1 inline-flex items-center gap-1 rounded-md pr-2 text-[15px] font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-primary">

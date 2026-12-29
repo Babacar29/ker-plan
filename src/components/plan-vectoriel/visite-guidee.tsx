@@ -420,8 +420,8 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                 <div className={`h-24 w-32 overflow-hidden rounded-md sm:h-36 sm:w-48 ${bouton}`}>
                   <VignettePlan plan={plan} indexNiveau={indexNiveau}>
                     <g ref={repere}>
-                      <path d="M0 0L-1.3 -2.3A2.7 2.7 0 0 1 1.3 -2.3Z" fill="#d84f86" fillOpacity={0.25} />
-                      <circle r={0.45} fill="#d84f86" stroke="#ffffff" strokeWidth={0.15} />
+                      <path d="M0 0L-1.3 -2.3A2.7 2.7 0 0 1 1.3 -2.3Z" fill="#006a70" fillOpacity={0.25} />
+                      <circle r={0.45} fill="#006a70" stroke="#ffffff" strokeWidth={0.15} />
                     </g>
                   </VignettePlan>
                 </div>

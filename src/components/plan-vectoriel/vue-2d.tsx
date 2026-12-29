@@ -217,7 +217,7 @@ function RepereEntree({ entree: { centre, dehors, mur } }: { entree: PorteEntree
   const a = (loin: number, large = 0) => ajoute(ajoute(centre, mul(dehors, mur.epaisseurM / 2 + loin)), mul(cote, large));
   const texte = a(Math.abs(dehors.x) > 0.7 ? 0.62 : dehors.y > 0 ? 0.72 : 0.5);
   return (
-    <g fill="#a92f63" style={{ pointerEvents: "none" }}>
+    <g fill="#006a70" style={{ pointerEvents: "none" }}>
       <polygon points={pts([a(0.08), a(0.4, 0.22), a(0.4, -0.22)])} />
       <Texte x={texte.x} y={texte.y} taille={0.28} rotation={Math.abs(dehors.x) > 0.7 ? -90 : undefined} fontWeight={700} textAnchor="middle" paintOrder="stroke" stroke="#ffffff" strokeWidth={5}>
         Entrée
