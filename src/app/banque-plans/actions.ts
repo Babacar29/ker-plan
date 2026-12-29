@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { exigerAdmin } from "@/lib/acces";
 import { journaliser } from "@/lib/admin";
-import { creerPlanReference, nomPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
+import { creerPlanReference, ErreurPlan, nomPlanReference, renommerPlanReference, supprimerPlanReference, validerPlanReference } from "@/lib/banque-plans";
 import { importerOpenPlan3D } from "@/lib/plan-vectoriel/import-openplan3d";
 import { extraireImagesFond, remplacerImagesFond } from "@/lib/plan-vectoriel/image-fond";
+import type { PlanReference } from "@/db/schema";
 import { NOM_PLAN_MAX, type ResultatImport } from "@/lib/plan-vectoriel/types";
 
 export async function importerPlanAction(
@@ -20,15 +21,27 @@ export async function importerPlanAction(
   const source = formData.get("source");
   if (!(fichier instanceof File) || fichier.size === 0) return { erreur: "Choisis un fichier .openplan.json." };
 
+  const champNom = formData.get("nom");
+  const nomChoisi = typeof champNom === "string" ? champNom.trim() : "";
+  if (nomChoisi.length > NOM_PLAN_MAX) return { erreur: `Nom trop long : ${NOM_PLAN_MAX} caractères au maximum.` };
+  const varianteDeId = formData.has("varianteDe") ? Number(formData.get("varianteDe")) : undefined;
+  if (varianteDeId !== undefined) {
+    if (!Number.isInteger(varianteDeId)) return { erreur: "Le plan d'origine est inconnu." };
+    if (!nomChoisi) return { erreur: "Donne un nom à la variante." };
+  }
+
+  const texte = await fichier.text();
   let importe: ResultatImport;
   try {
-    importe = importerOpenPlan3D(JSON.parse(await fichier.text()));
+    importe = importerOpenPlan3D(JSON.parse(texte));
   } catch (e) {
     return { erreur: e instanceof SyntaxError || !(e instanceof Error) ? "Ce fichier n'est pas un JSON lisible." : e.message };
   }
   if (!importe.plan.niveaux.some((n) => n.pieces.length > 0)) {
     return { erreur: "Aucune pièce fermée dans ce plan : vérifie que les murs se rejoignent." };
   }
+
+  if (nomChoisi) importe.plan.nom = nomChoisi;
 
   const avertissements = [...importe.avertissements];
   const extraction = extraireImagesFond(importe.plan);
@@ -49,15 +62,25 @@ export async function importerPlanAction(
     avertissements.push("L'image de fond n'a pas pu être enregistrée : le plan est importé sans elle.");
   }
 
-  const ligne = await creerPlanReference({
-    plan: remplacerImagesFond(importe.plan, adresses),
-    avertissements,
-    imageUrl: [...adresses.values()][0],
-    source: typeof source === "string" && source.trim() ? source.trim() : undefined,
-  });
+  let ligne: PlanReference;
+  try {
+    ligne = await creerPlanReference({
+      plan: remplacerImagesFond(importe.plan, adresses),
+      avertissements,
+      imageUrl: [...adresses.values()][0],
+      source: typeof source === "string" && source.trim() ? source.trim() : undefined,
+      fichier: texte,
+      varianteDeId,
+    });
+  } catch (e) {
+    if (e instanceof ErreurPlan) return { erreur: e.message };
+    throw e;
+  }
 
-  await journaliser(admin, "Plan importé", ligne.nom ?? `Plan ${ligne.id}`);
-  revalidatePath("/banque-plans");
+  const nom = ligne.nom ?? `Plan ${ligne.id}`;
+  if (ligne.varianteDeId === null) await journaliser(admin, "Plan importé", nom);
+  else await journaliser(admin, "Variante importée", `${nom}, variante de ${(await nomPlanReference(ligne.varianteDeId)) ?? `Plan ${ligne.varianteDeId}`}`);
+  revalidatePath("/banque-plans", "layout");
   redirect(`/banque-plans/${ligne.id}`);
 }
 
@@ -65,8 +88,8 @@ export async function validerPlanReferenceAction(id: number): Promise<void> {
   const admin = await exigerAdmin();
   await validerPlanReference(id);
   await journaliser(admin, "Plan validé", (await nomPlanReference(id)) ?? `Plan ${id}`);
-  revalidatePath("/banque-plans");
-  revalidatePath(`/banque-plans/${id}`);
+  // Le nom et l'état d'un plan se lisent aussi sur les pages de ses variantes.
+  revalidatePath("/banque-plans", "layout");
 }
 
 export async function renommerPlanReferenceAction(id: number, nom: string): Promise<{ erreur: string } | undefined> {
@@ -77,8 +100,8 @@ export async function renommerPlanReferenceAction(id: number, nom: string): Prom
   const ancien = await nomPlanReference(id);
   await renommerPlanReference(id, propre);
   await journaliser(admin, "Plan renommé", `${ancien ?? `Plan ${id}`} devient ${propre}`);
-  revalidatePath("/banque-plans");
-  revalidatePath(`/banque-plans/${id}`);
+  // Le nom et l'état d'un plan se lisent aussi sur les pages de ses variantes.
+  revalidatePath("/banque-plans", "layout");
   revalidatePath("/projets", "layout");
 }
 
@@ -87,6 +110,6 @@ export async function supprimerPlanReferenceAction(id: number): Promise<void> {
   const nom = await nomPlanReference(id);
   await supprimerPlanReference(id);
   await journaliser(admin, "Plan supprimé", nom ?? `Plan ${id}`);
-  revalidatePath("/banque-plans");
+  revalidatePath("/banque-plans", "layout");
   redirect("/banque-plans");
 }

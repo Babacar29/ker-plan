@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formaterFcfa, libelleChambres, libelleNiveaux, quantite } from "./format";
+import { formaterFcfa, libelleChambres, libelleNiveaux, nomFichierTrace, quantite } from "./format";
 
 describe("textes affichés", () => {
   it("accorde les unités en toutes lettres, pas les symboles", () => {
@@ -19,5 +19,13 @@ describe("textes affichés", () => {
 describe("formaterFcfa", () => {
   it("sépare les milliers, sans jamais couper le prix en fin de ligne", () => {
     expect(formaterFcfa(14_639_387.4)).toBe("14\u00a0639\u00a0387\u00a0FCFA");
+  });
+});
+
+describe("nomFichierTrace", () => {
+  it("ne garde que des caractères sûrs", () => {
+    expect(nomFichierTrace("RDC 12 × 15 m, 2 chambres")).toBe("rdc-12-15-m-2-chambres.openplan.json");
+    expect(nomFichierTrace('Étage "R+1"\r\n')).toBe("etage-r-1.openplan.json");
+    expect(nomFichierTrace("دار")).toBe("plan.openplan.json");
   });
 });

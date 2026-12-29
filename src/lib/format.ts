@@ -28,3 +28,14 @@ export const STRUCTURES = {
 export const TOITURES = { dalle_beton: "Dalle béton", tole_bac_alu: "Tôle bac alu", tuile: "Tuile" } as const;
 export const STANDINGS = { economique: "Économique", moyen: "Moyen", haut: "Haut standing" } as const;
 export const BRIQUES = { usine: "Achetés à l'usine", fabrique: "Fabriqués sur site" } as const;
+
+/** Nom du fichier téléchargé : lettres simples, chiffres et tirets, lisibles partout. */
+export function nomFichierTrace(nom: string): string {
+  const base = nom
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${base || "plan"}.openplan.json`;
+}

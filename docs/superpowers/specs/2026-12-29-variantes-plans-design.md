@@ -1,6 +1,6 @@
 # Variantes de plans
 
-Statut : proposé le 2026-12-29, à approuver.
+Statut : approuvé et construit le 2026-12-29.
 
 ## Intention
 
@@ -52,7 +52,7 @@ importés.
 
 ## Plans déjà importés
 
-Leur fichier n'a pas été gardé. Pour les deux plans de la base dev (488 et 496),
+Leur fichier n'a pas été gardé. Pour les deux plans de la base dev (701, « Plan étage », et 496),
 rattacher les fichiers de `~/Downloads` par un script, après avoir vérifié que
 chaque fichier redonne bien le plan enregistré.
 
