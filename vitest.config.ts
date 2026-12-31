@@ -3,9 +3,11 @@ import path from "node:path";
 
 export default defineConfig({
   test: {
-    // Les tests en base passent par le réseau.
-    testTimeout: 20_000,
     environment: "node",
+    testTimeout: 20_000,
+    // Les tests en base utilisent un Postgres local (pnpm db:test:up), jamais DATABASE_URL.
+    globalSetup: "./tests/base-locale/preparer-base.ts",
+    setupFiles: "./tests/base-locale/setup.ts",
   },
   resolve: {
     alias: {

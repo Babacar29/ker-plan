@@ -420,8 +420,8 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                 <div className={`h-24 w-32 overflow-hidden rounded-md sm:h-36 sm:w-48 ${bouton}`}>
                   <VignettePlan plan={plan} indexNiveau={indexNiveau}>
                     <g ref={repere}>
-                      <path d="M0 0L-1.3 -2.3A2.7 2.7 0 0 1 1.3 -2.3Z" fill="#d84f86" fillOpacity={0.25} />
-                      <circle r={0.45} fill="#d84f86" stroke="#ffffff" strokeWidth={0.15} />
+                      <path d="M0 0L-1.3 -2.3A2.7 2.7 0 0 1 1.3 -2.3Z" fill="#006a70" fillOpacity={0.25} />
+                      <circle r={0.45} fill="#006a70" stroke="#ffffff" strokeWidth={0.15} />
                     </g>
                   </VignettePlan>
                 </div>
@@ -439,7 +439,7 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                         : "Glisse pour regarder autour de toi, clique au sol ou utilise les flèches pour avancer.")}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex w-full flex-wrap items-center justify-center gap-2">
                 {raDisponible && !enRA && (
                   <Button className="max-sm:w-full" onClick={entrerEnRA}>
                     <ScanEye /> Voir en réalité augmentée
@@ -473,7 +473,7 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                       aria-label="Aller à une pièce"
                       value={index}
                       onChange={(e) => aller(Number(e.target.value))}
-                      className={`h-10 max-w-44 rounded-[14px] border border-input px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${bouton}`}
+                      className={`h-10 max-w-44 min-w-0 rounded-[14px] max-sm:flex-1 border border-input px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${bouton}`}
                     >
                       {plan.niveaux.map((n) => (
                         <optgroup key={n.id} label={n.nom}>

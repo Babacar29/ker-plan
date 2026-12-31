@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kër Plan
 
-## Getting Started
+Dessine ta maison, connais son prix, avant de poser la première pierre.
 
-First, run the development server:
+L'application part d'un plan du catalogue, l'adapte au terrain, puis montre le plan,
+la maquette 3D, une visite guidée et un devis en FCFA. Un espace admin gère les
+clients, les formules, les paiements et les prix.
+
+Technique : Next.js 16, React 19, Drizzle, Postgres (Neon), Three.js, Vercel Blob.
+
+## Installation
+
+Il faut Node 22, pnpm et, pour les tests, Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Copie `.env.example` vers `.env.local`, puis remplis les variables :
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `DATABASE_URL` : adresse de la base Neon.
+- `BLOB_READ_WRITE_TOKEN` : jeton Vercel Blob, pour l'image de fond des plans importés.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Prépare ensuite la base et lance l'application :
 
-## Learn More
+```bash
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+`db:migrate` et `db:seed` écrivent dans la base de `.env.local` : vérifie laquelle c'est avant
+de les lancer. Le seed ajoute les prix de départ et un compte de test ; il ne sert pas en production.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+L'application répond sur http://localhost:3000. Pour devenir admin, inscris-toi, puis :
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+pnpm admin:promouvoir <email>
+```
 
-## Deploy on Vercel
+## Tests
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Les tests utilisent un Postgres jetable, sur cette machine. Ils ne lisent jamais `DATABASE_URL`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+pnpm db:test:up
+pnpm test
+pnpm db:test:down
+```
+
+Chaque lancement vide la base de test, rejoue toutes les migrations et remet les prix de départ.
+Ne lance donc pas deux suites en même temps.
+
+Pour une autre base locale, donne son adresse dans `TEST_DATABASE_URL`. Son nom doit finir par
+`_test` : elle sera effacée.
+
+Avant une PR, lance aussi `pnpm lint` et `pnpm build`, comme la CI.
+
+## Changer la base de données
+
+1. Modifie `src/db/schema.ts`.
+2. Lance `pnpm db:generate` et relis le fichier SQL créé dans `drizzle/`.
+3. Lance `pnpm test` : la migration est jouée sur la base de test.
+4. Lance `pnpm db:migrate` sur la base de développement.
+
+En production, applique les migrations avant de déployer le code qui en dépend.
+
+## Repères
+
+- `src/lib/cost-engine.ts` : calcul du devis.
+- `src/lib/plan-vectoriel/` : import openPlan3D, métré, étages, meubles, maquette et visite.
+- `src/db/` : schéma, prix de départ, scripts.
+- `scripts/blender/meubles.py` : fabrique les meubles 3D de `public/meubles/`. Les commandes sont en tête du fichier.
+- `docs/superpowers/specs/` : décisions de conception.
+- `design-system/ker-plan/MASTER.md` : règles visuelles.

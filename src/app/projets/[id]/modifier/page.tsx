@@ -16,7 +16,7 @@ export default async function ModifierProjetPage({ params }: { params: Promise<{
   const [plansDisponibles, catalogues] = await Promise.all([listerCatalogue(), chargerCatalogues()]);
 
   return (
-    <main className="fond-herbe flex-1">
+    <main className="fond-marque flex-1">
       <div className="mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-6 lg:py-4 lg:pr-4">
         <NouveauProjetForm projetExistant={projet} plansDisponibles={plansDisponibles} catalogues={catalogues} />
       </div>

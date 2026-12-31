@@ -13,7 +13,7 @@ export function Lot({ href, url, titre, detail, mention, prix, children }: { hre
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt="" loading="lazy" className="h-full w-full object-contain transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:scale-[1.02]" />
           ) : (
-            <p className="rounded-[14px] bg-background/70 px-4 py-2 text-sm">Pas encore dessinée</p>
+            <p className="rounded-[14px] bg-background px-4 py-2 text-sm">Pas encore dessinée</p>
           )}
         </div>
         <div className="relative -mt-7 w-fit max-w-full rounded-[18px] bg-background px-4 py-3">
@@ -34,7 +34,7 @@ export function LotVide({ href, titre }: { href: string; titre: string }) {
     <li>
       <Link href={href} className="group relative flex aspect-[4/3] items-center justify-center rounded-[22px] outline-none focus-visible:ring-3 focus-visible:ring-primary">
         <svg viewBox="-1310 -1060 2620 2120" className="absolute inset-0 h-full w-full" aria-hidden="true">
-          <path d="M-233 -1044L1293 -292L233 1044L-1293 292Z" fill="#9cc26f" />
+          <path d="M-233 -1044L1293 -292L233 1044L-1293 292Z" fill="#a9cd7c" />
           <path d="M-233 -1044L1293 -292L233 1044L-1293 292Z" fill="none" stroke="#f4efe4" strokeWidth="16" strokeDasharray="90 60" />
         </svg>
         <span className="relative flex h-13 items-center gap-2 rounded-[14px] bg-background px-5 font-semibold transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:group-hover:scale-105">
@@ -45,10 +45,10 @@ export function LotVide({ href, titre }: { href: string; titre: string }) {
   );
 }
 
-/** Page d'un bord à l'autre sur l'herbe, avec ses maisons en grille. */
+/** Page d'un bord à l'autre sur le bleu-vert, avec ses maisons en grille. */
 export function Lotissement({ titre, aide, actions, children }: { titre: string; aide?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <main className="fond-herbe flex-1">
+    <main className="fond-marque flex-1">
       <div className="mx-auto w-full max-w-[1560px] px-4 pt-6 pb-10 sm:px-6 sm:pt-8">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>

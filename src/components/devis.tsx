@@ -14,11 +14,11 @@ export function Devis({ estimation }: { estimation: EstimationCout }) {
 
       <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
         <div className="bg-primary" style={{ width: `${part}%` }} />
-        <div className="flex-1 bg-ocre" />
+        <div className="flex-1 bg-soleil" />
       </div>
 
       <Groupe titre="Matériaux" part={part} couleur="bg-primary" total={totalMateriauxFcfa} lignes={estimation.postesMateriaux} />
-      <Groupe titre="Main d'œuvre" part={100 - part} couleur="bg-ocre" total={totalMainOeuvreFcfa} lignes={estimation.postesMainOeuvre} />
+      <Groupe titre="Main d'œuvre" part={100 - part} couleur="bg-soleil" total={totalMainOeuvreFcfa} lignes={estimation.postesMainOeuvre} />
 
       <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
         Surfaces mesurées sur le plan, prix indicatifs du marché. Le jardin, la clôture, les arbres et les meubles dessinés sont un décor. Non compris non plus : terrain, étude de sol, escaliers, étanchéité, câbles, tuyaux et sanitaires.

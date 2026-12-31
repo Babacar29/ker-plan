@@ -3,7 +3,7 @@ import { decouperMur, emprise, prolongements, rectangleTroncon } from "@/lib/pla
 import type { PlanVectoriel, Point } from "@/lib/plan-vectoriel/types";
 
 const pts = (poly: Point[]) => poly.map((p) => `${p.x},${p.y}`).join(" ");
-const ENCRE = "#17230f";
+const ENCRE = "#032c2f";
 
 /** Un niveau au trait, en petit. Cadre 4:3, sans interaction. */
 export function VignettePlan({
@@ -43,7 +43,7 @@ export function VignettePlan({
                 <polygon
                   key={j}
                   points={pts(rectangleTroncon(m, t.debut, t.fin))}
-                  fill={m.hauteurM < 1.5 ? "#9aa392" : ENCRE}
+                  fill={m.hauteurM < 1.5 ? "#8fa5a5" : ENCRE}
                 />
               ))}
             {baies

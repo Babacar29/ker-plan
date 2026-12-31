@@ -47,33 +47,50 @@
   --radius-3xl: 9999px;
   --radius-4xl: 9999px;
   --radius-pill: 9999px;
-  --color-canvas-parchment: var(--canvas-parchment);
-  --color-herbe: var(--herbe);
-  --color-ocre: var(--ocre);
+  --color-soleil: var(--soleil);
+  --font-weight-bold: 800;
 }
 
 :root {
+  --marque: #006a70;
+  --soleil: #ffc42e;
+}
+
+/* Un panneau blanc posé sur le fond de marque reprend les couleurs normales. */
+:root,
+.fond-marque [class~="bg-background"] {
   --background: #ffffff;
-  --foreground: #17230f;
+  --foreground: #032c2f;
   --card: #ffffff;
-  --card-foreground: #17230f;
+  --card-foreground: #032c2f;
   --popover: #ffffff;
-  --popover-foreground: #17230f;
-  --primary: #1f3d17;
+  --popover-foreground: #032c2f;
+  --primary: #006a70;
   --primary-foreground: #ffffff;
-  --secondary: #1f3d17;
+  --secondary: #006a70;
   --secondary-foreground: #ffffff;
-  --muted: #eef2e8;
-  --muted-foreground: #56604e;
-  --accent: #1f3d17;
+  --muted: #e5f3f3;
+  --muted-foreground: #47605f;
+  --accent: #006a70;
   --accent-foreground: #ffffff;
   --destructive: #dc2626;
-  --border: #dde3d5;
-  --input: #c9d2be;
-  --ring: #4f8d45;
-  --canvas-parchment: #eef2e8;
-  --herbe: #8dba62;
-  --ocre: #e8a33d;
+  --border: #d3e4e4;
+  --input: #a9c6c7;
+  --ring: #00888f;
+}
+
+/* Posés directement sur le bleu-vert : texte clair, boutons et repères jaunes. */
+.fond-marque {
+  --foreground: #ffffff;
+  --muted: #0b7c82;
+  --muted-foreground: #d3eeee;
+  --primary: var(--soleil);
+  --primary-foreground: #032c2f;
+  --border: #3d9095;
+  --ring: var(--soleil);
+}
+
+:root {
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -109,7 +126,6 @@
   --border: #3a3a3c;
   --input: #3a3a3c;
   --ring: #2997ff;
-  --canvas-parchment: #252527;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -130,7 +146,11 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground tracking-[-0.011em];
+    @apply bg-background text-foreground;
+  }
+  .fond-marque,
+  .fond-marque [class~="bg-background"] {
+    color: var(--foreground);
   }
   html {
     @apply font-sans;
@@ -155,11 +175,11 @@ body:has([data-sous-menu]) {
   }
 }
 
-/* Fond d'herbe d'un bord à l'autre, sous le menu. */
-@utility fond-herbe {
+/* Bleu-vert d'un bord à l'autre, sous le menu. */
+@utility fond-marque {
   margin-inline-start: calc(-1 * var(--cote));
   padding-inline-start: var(--cote);
-  background: var(--herbe);
+  background: var(--marque);
 }
 
 /* Barre de défilement discrète, qui respecte les coins ronds des panneaux. */
