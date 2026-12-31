@@ -25,6 +25,6 @@ jobs:
 
       - run: pnpm build
 
+      - run: pnpm db:test:up
+
       - run: pnpm test -- --reporter=verbose
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
