@@ -11,7 +11,7 @@ export interface Dessin {
   /** Largeur, hauteur, profondeur dessinées dans Blender. */
   taille: Triplet;
 }
-const [SALON, CHAMBRE] = ["/meubles/salon.glb", "/meubles/chambre.glb"];
+const [SALON, CHAMBRE, REPAS] = ["/meubles/salon.glb", "/meubles/chambre.glb", "/meubles/repas.glb"];
 export const DESSINES: Dessin[] = [
   { type: "canape", nom: "canape", fichier: SALON, taille: [2.2, 0.8, 0.9] },
   { type: "fauteuil", nom: "fauteuil", fichier: SALON, taille: [0.8, 0.8, 0.8] },
@@ -25,6 +25,9 @@ export const DESSINES: Dessin[] = [
   { type: "armoire", nom: "armoire-3", fichier: CHAMBRE, taille: [1.5, 2.15, 0.6] },
   { type: "armoire", nom: "armoire-2", fichier: CHAMBRE, taille: [1, 2.15, 0.6] },
   { type: "commode", nom: "commode", fichier: CHAMBRE, taille: [1.2, 0.8, 0.45] },
+  // Chaises comprises : la table compte 1 m de profondeur en plus de son plateau.
+  { type: "table-repas", nom: "table-6", fichier: REPAS, taille: [2, 0.9, 1.9] },
+  { type: "table-repas", nom: "table-4", fichier: REPAS, taille: [1.3, 0.9, 1.8] },
 ];
 
 /** Le dessin le plus proche en largeur : il sera un peu étiré, jamais un lit double réduit en lit simple. */

@@ -2,6 +2,7 @@
 
     blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles.py -- salon public/meubles/salon.glb
     blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles.py -- chambre public/meubles/chambre.glb
+    blender -b --factory-startup --python-exit-code 1 -P scripts/blender/meubles.py -- repas public/meubles/repas.glb
 
 Repère de Blender : x largeur, -y vers l'avant (dos au mur en +y), z haut. L'export le convertit
 en celui de l'app : x largeur, y haut, z vers l'avant. Chaque meuble est posé au sol, centré sur
@@ -629,8 +630,45 @@ def commode():
     return m
 
 
+def chaise(m, x, y, dos):
+    """Chaise en bois à assise en tissu. `dos` : côté du dossier, 1 vers +y, -1 vers -y."""
+
+    def place(px, py, pz):
+        return (x + dos * px, y + dos * py, pz)
+
+    demi_tour = 0 if dos > 0 else math.pi
+    for s in (-1, 1):
+        m.tube("bois", [place(s * 0.175, -0.165, 0.43), place(s * 0.19, -0.18, 0)], [0.018, 0.012], 8)
+        # Le pied arrière monte jusqu'en haut du dossier, un peu penché.
+        m.tube("bois", [place(s * 0.19, 0.2, 0), place(s * 0.18, 0.175, 0.43), place(s * 0.18, 0.235, 0.86)], [0.012, 0.018, 0.013], 8)
+    m.bloc("bois", place(0, 0, 0.415), (0.36, 0.34, 0.04), 0.006, 1)
+    m.bloc("lin", place(0, -0.02, 0.458), (0.43, 0.36, 0.05), 0.022, 2, (2, 2, 0), deforme=lambda v: Vector((v.x, v.y, v.z + 0.012 * (v.z > 0) * (1 - (v.x / 0.215) ** 2) * (1 - (v.y / 0.18) ** 2))))
+    for z, py, large, haut, creux in ((0.8, 0.228, 0.39, 0.11, 0.03), (0.64, 0.206, 0.36, 0.045, 0.022)):
+        m.bloc("bois", place(0, py, z), (large, 0.02, haut), 0.007, 1, (5, 0, 0), (math.radians(-8), 0, demi_tour), lambda v, a=large / 2, c=creux: Vector((v.x, v.y + c * (1 - (v.x / a) ** 2), v.z)))
+
+
+def table_repas(nom, l, plateau, par_cote):
+    """Table et ses chaises : 50 cm de plus que le plateau de chaque côté, comme dans meubles.ts."""
+    m = Meuble(nom)
+    h = 0.76
+    m.bloc("bois", (0, 0, h - 0.0175), (l, plateau, 0.035), 0.012)
+    for s in (-1, 1):
+        m.bloc("bois", (0, s * (plateau / 2 - 0.1), h - 0.07), (l - 0.22, 0.022, 0.07), 0.004, 1)
+        m.bloc("bois", (s * (l / 2 - 0.1), 0, h - 0.07), (0.022, plateau - 0.22, 0.07), 0.004, 1)
+        for y in (-1, 1):
+            m.tube("bois", [(s * (l / 2 - 0.1), y * (plateau / 2 - 0.1), h - 0.03), (s * (l / 2 - 0.06), y * (plateau / 2 - 0.06), 0)], [0.032, 0.018], 12)
+    m.bloc("lin", (0, 0, h + 0.0015), (l - 0.5, 0.3, 0.003), 0.001, 1)
+    m.tour("terre", (0, 0, h + 0.003), [(0.05, 0), (0.06, 0.008), (0.115, 0.04), (0.14, 0.08), (0.135, 0.082), (0.105, 0.045), (0.03, 0.02)], 24)
+    for i in range(par_cote):
+        x = (i - (par_cote - 1) / 2) * l / par_cote
+        for s in (-1, 1):
+            chaise(m, x, s * (plateau / 2 + 0.18), s)
+    return m
+
+
 GROUPES = {
     "salon": (canape, fauteuil, table_basse, television, plante),
+    "repas": (lambda: table_repas("table-6", 2.0, 0.9, 3), lambda: table_repas("table-4", 1.3, 0.8, 2)),
     "chambre": (
         lambda: lit("lit", 1.6, 2.05, 1.05),
         lambda: lit("lit-simple", 0.9, 1.95, 0.95),

@@ -35,9 +35,10 @@ describe("meubles dessinés dans Blender", () => {
   });
 
   it("choisit le dessin le plus proche de la taille posée", () => {
-    const nom = (type: "lit" | "armoire" | "douche", largeurM: number) => dessinDe({ type, largeurM })?.nom;
+    const nom = (type: "lit" | "armoire" | "table-repas" | "douche", largeurM: number) => dessinDe({ type, largeurM })?.nom;
     expect([1.6, 1.4, 0.9].map((l) => nom("lit", l))).toEqual(["lit", "lit", "lit-simple"]);
     expect([2, 1.5, 1].map((l) => nom("armoire", l))).toEqual(["armoire-4", "armoire-3", "armoire-2"]);
+    expect([2, 1.3].map((l) => nom("table-repas", l))).toEqual(["table-6", "table-4"]);
     expect(nom("douche", 0.9)).toBeUndefined();
   });
 });
