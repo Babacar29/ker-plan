@@ -5,7 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { Escalier, Mur, Niveau, Ouverture, Piece, PlanVectoriel, Point, TypeEspace } from "@/lib/plan-vectoriel/types";
-import { decouperMur, emprisePlan, prolongements, type Baie } from "@/lib/plan-vectoriel/decoupe";
+import { decouperMur, emprisePlan, facesMur, piedsMur, prolongementsCaches, type Baie, type FaceMur } from "@/lib/plan-vectoriel/decoupe";
 import { distance, pointDansPolygone, sous, unitaire } from "@/lib/plan-vectoriel/geometrie";
 import { COULEUR_SOL } from "@/lib/plan-vectoriel/types-espace";
 
@@ -165,6 +165,26 @@ function Menuiserie3D({ baie, mur, hauteurMax, portesOuvertes, m }: { baie: Baie
   );
 }
 
+/** Un groupe de triangles par matière : face gauche, face droite, tranches. Textures en mètres : u le long du mur, v en hauteur. */
+function geometrieMur(faces: FaceMur[], epaisseurM: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const [positions, uv]: number[][] = [[], []];
+  (["gauche", "droite", "tranche"] as const).forEach((nom, i) => {
+    const debut = positions.length / 3;
+    for (const { coins: [a, b, c, d] } of faces.filter((f) => f.face === nom)) {
+      for (const [x, y, z] of [a, b, c, a, c, d]) {
+        positions.push(x, y, (z * epaisseurM) / 2);
+        uv.push(x, y);
+      }
+    }
+    g.addGroup(debut, positions.length / 3 - debut, i);
+  });
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
 function Mur3D({
   mur,
   ouvertures,
@@ -184,43 +204,26 @@ function Mur3D({
   plinthe: boolean;
   m: Materiaux;
 }) {
-  const longueur = distance(mur.a, mur.b);
   const u = unitaire(sous(mur.b, mur.a));
-  const { pleins, baies } = decouperMur(mur, ouvertures, prolongement, hauteurMax);
-  if (rehausse > 0) {
-    const h = Math.min(mur.hauteurM, hauteurMax);
-    pleins.push({ debut: -prolongement.a, fin: longueur + prolongement.b, bas: h, haut: h + rehausse });
-  }
-  // Faces d'un pavé : +x, -x, +y, -y, +z (côté gauche du mur), -z (côté droit).
-  const materiaux = [
-    m.tranche,
-    m.tranche,
-    m.tranche,
-    m.tranche,
-    mur.coteGauche === "exterieur" ? m.facade : m.interieur,
-    mur.coteDroit === "exterieur" ? m.facade : m.interieur,
-  ];
+  const { geometrie, baies, pieds } = useMemo(() => {
+    const { pleins, baies } = decouperMur(mur, ouvertures, prolongement, hauteurMax);
+    if (rehausse > 0) {
+      const h = Math.min(mur.hauteurM, hauteurMax);
+      pleins.push({ debut: -prolongement.a, fin: distance(mur.a, mur.b) + prolongement.b, bas: h, haut: h + rehausse });
+    }
+    return { geometrie: geometrieMur(facesMur(pleins), mur.epaisseurM), baies, pieds: piedsMur(pleins) };
+  }, [mur, ouvertures, prolongement, hauteurMax, rehausse]);
+  // Dans l'ordre des groupes de la géométrie.
+  const materiaux = [mur.coteGauche === "exterieur" ? m.facade : m.interieur, mur.coteDroit === "exterieur" ? m.facade : m.interieur, m.tranche];
   return (
     <group position={[mur.a.x, 0, mur.a.y]} rotation-y={-Math.atan2(u.y, u.x)}>
-      {pleins.map((t, i) => (
-        <mesh
-          key={i}
-          position={[(t.debut + t.fin) / 2, (t.bas + t.haut) / 2, 0]}
-          material={materiaux}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[t.fin - t.debut, t.haut - t.bas, mur.epaisseurM]} />
-        </mesh>
-      ))}
+      <mesh geometry={geometrie} material={materiaux} castShadow receiveShadow />
       {plinthe &&
-        pleins
-          .filter((t) => t.bas === 0)
-          .map((t, i) => (
-            <mesh key={`p${i}`} position={[(t.debut + t.fin) / 2, 0.04, 0]} material={m.plinthe}>
-              <boxGeometry args={[t.fin - t.debut, 0.08, mur.epaisseurM + 0.024]} />
-            </mesh>
-          ))}
+        pieds.map((t, i) => (
+          <mesh key={`p${i}`} position={[(t.debut + t.fin) / 2, 0.04, 0]} material={m.plinthe}>
+            <boxGeometry args={[t.fin - t.debut, 0.08, mur.epaisseurM + 0.024]} />
+          </mesh>
+        ))}
       {baies.map((b) => (
         <Menuiserie3D key={b.ouverture.id} baie={b} mur={mur} hauteurMax={hauteurMax} portesOuvertes={portesOuvertes} m={m} />
       ))}
@@ -273,7 +276,7 @@ export function Niveau3D({
   visite?: boolean;
   m: Materiaux;
 }) {
-  const ext = useMemo(() => prolongements(niveau), [niveau]);
+  const ext = useMemo(() => prolongementsCaches(niveau), [niveau]);
   const hauteurMax = coupe ? HAUTEUR_COUPE_M : Infinity;
   const hautMurs = niveau.hauteurMursM;
   const epaisseurPlafond = dessus
