@@ -14,6 +14,9 @@ const ECRU = "#F0E2C6";
 const NUIT = "#263C61";
 const BOIS = "#7A4828";
 
+/** Netteté des motifs vus de biais, sans quoi ils scintillent en marchant. L'appareil réduit s'il ne suit pas. */
+export const FINESSE = 16;
+
 /** Le pinceau, et la taille de la toile en pixels. */
 type Dessin = (c: CanvasRenderingContext2D, l: number, h: number) => void;
 
@@ -24,7 +27,7 @@ function texture(l: number, h: number, dessiner: Dessin): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(toile);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = FINESSE;
   return t;
 }
 

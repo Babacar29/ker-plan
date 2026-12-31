@@ -169,7 +169,8 @@ def tressage():
     dessus = (np.floor(x) + np.floor(y)) % 2 > 0
     fil = np.where(dessus, np.sin(np.pi * (x % 1)), np.sin(np.pi * (y % 1))) ** 0.5
     long = np.where(dessus, np.sin(np.pi * (y % 1)), np.sin(np.pi * (x % 1))) ** 0.4
-    g = 0.5 + 0.5 * fil * (0.7 + 0.3 * long) + 0.05 * np.where(dessus, bruit(n, n, 41, 1), bruit(n, n, 1, 41))
+    # Creux peu marqués : des brins si fins, trop contrastés, scintillent quand on marche.
+    g = 0.78 + 0.22 * fil * (0.7 + 0.3 * long) + 0.04 * np.where(dessus, bruit(n, n, 41, 1), bruit(n, n, 1, 41))
     return image("vannerie", np.stack([g, g * 0.98, g * 0.94], -1))
 
 

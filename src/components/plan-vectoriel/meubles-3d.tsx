@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Meuble } from "@/lib/plan-vectoriel/meubles";
 import { DESSINES, dessinDe, MATIERES, modele, type Dessin, type Forme, type Matiere } from "@/lib/plan-vectoriel/modeles-meubles";
-import { textureTapis } from "./decor-visite";
+import { FINESSE, textureTapis } from "./decor-visite";
 
 type Maille = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 /** Mailles de chaque dessin, par nom. */
@@ -29,6 +29,7 @@ function chargerFichier(fichier: string): Promise<Modeles> {
     for (const { nom } of DESSINES.filter((d) => d.fichier === fichier)) {
       const mailles: Maille[] = [];
       scene.getObjectByName(nom)?.traverse((o) => o instanceof THREE.Mesh && mailles.push(o));
+      for (const { material: m } of mailles) if (m instanceof THREE.MeshStandardMaterial && m.map) m.map.anisotropy = FINESSE;
       if (mailles.length > 0) modeles.set(nom, mailles);
     }
     return modeles;
