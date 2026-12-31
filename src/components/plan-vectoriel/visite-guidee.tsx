@@ -439,7 +439,7 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                         : "Glisse pour regarder autour de toi, clique au sol ou utilise les flèches pour avancer.")}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex w-full flex-wrap items-center justify-center gap-2">
                 {raDisponible && !enRA && (
                   <Button className="max-sm:w-full" onClick={entrerEnRA}>
                     <ScanEye /> Voir en réalité augmentée
@@ -473,7 +473,7 @@ export function VisiteGuidee({ plan, onFermer }: { plan: PlanVectoriel; onFermer
                       aria-label="Aller à une pièce"
                       value={index}
                       onChange={(e) => aller(Number(e.target.value))}
-                      className={`h-10 max-w-44 rounded-[14px] border border-input px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${bouton}`}
+                      className={`h-10 max-w-44 min-w-0 rounded-[14px] max-sm:flex-1 border border-input px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${bouton}`}
                     >
                       {plan.niveaux.map((n) => (
                         <optgroup key={n.id} label={n.nom}>
