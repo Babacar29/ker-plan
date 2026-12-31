@@ -33,6 +33,8 @@ export function creerMateriaux() {
     vitre: std("#9CC9E2", 0.08, { metalness: 0.2, transparent: true, opacity: 0.45 }),
     cadre: std("#46505A", 0.45, { metalness: 0.4 }),
     bois: std("#8A5A35", 0.65),
+    /** Tranche des portes, unie même quand leurs faces ont un motif. */
+    chant: std("#8A5A35", 0.65),
     plinthe: std("#B9AD9A", 0.7),
     metal: std("#9AA4AE", 0.5, { metalness: 0.3 }),
     terrain: std("#5E9440", 1),
@@ -74,7 +76,7 @@ function trousDans(piece: Piece, escaliers: Escalier[]): Point[][] {
 }
 
 /** Battant ouvert à 85° sur sa charnière. Repère du mur : x de a vers b, z du côté gauche. */
-function BattantOuvert({ x, sens, cote, largeur, y, h, materiau }: { x: number; sens: 1 | -1; cote: 1 | -1; largeur: number; y: number; h: number; materiau: THREE.Material }) {
+function BattantOuvert({ x, sens, cote, largeur, y, h, materiau }: { x: number; sens: 1 | -1; cote: 1 | -1; largeur: number; y: number; h: number; materiau: THREE.Material | THREE.Material[] }) {
   return (
     <group position={[x, y, 0]} rotation-y={-sens * cote * (Math.PI / 180) * 85}>
       <mesh position={[(sens * largeur) / 2, 0, 0]} material={materiau} castShadow>
@@ -129,7 +131,8 @@ function Menuiserie3D({ baie, mur, hauteurMax, portesOuvertes, m }: { baie: Baie
   );
 
   if (o.nature === "fenetre" || o.variante === "french" || o.variante === "sliding") return vitrage;
-  const materiau = o.variante === "garage" ? m.metal : m.bois;
+  // Faces d'un pavé : +x, -x, +y, -y, puis les deux grandes.
+  const materiau = o.variante === "garage" ? m.metal : [m.chant, m.chant, m.chant, m.chant, m.bois, m.bois];
   if (portesOuvertes) {
     if (o.variante === "garage") return null;
     const commun = { y, h, materiau, cote: o.battantCote === "droite" ? (-1 as const) : (1 as const) };

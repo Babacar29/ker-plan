@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Meuble } from "@/lib/plan-vectoriel/meubles";
 import { DESSINES, dessinDe, MATIERES, modele, type Dessin, type Forme, type Matiere } from "@/lib/plan-vectoriel/modeles-meubles";
+import { textureTapis } from "./decor-visite";
 
 type Maille = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 /** Mailles de chaque dessin, par nom. */
@@ -42,6 +43,12 @@ function chargerFichier(fichier: string): Promise<Modeles> {
 async function chargerModeles(fichiers: string[]): Promise<Modeles> {
   const recus = await Promise.allSettled(fichiers.map(chargerFichier));
   return new Map(recus.flatMap((r) => (r.status === "fulfilled" ? [...r.value] : [])));
+}
+
+let motifTapis: THREE.Texture | undefined;
+function materiau(matiere: Matiere): THREE.Material {
+  if (matiere !== "tapis") return new THREE.MeshStandardMaterial(MATIERES[matiere]);
+  return new THREE.MeshStandardMaterial({ ...MATIERES.tapis, color: "#FFFFFF", map: (motifTapis ??= textureTapis()) });
 }
 
 function geometrie(forme: Forme): THREE.BufferGeometry {
@@ -83,7 +90,7 @@ function assembler(meubles: Meuble[], solM: number, modeles: Modeles | null): TH
     groupe.add(lot);
   };
   for (const { forme, matiere, places } of lots.values()) {
-    ajouter(geometrie(forme), new THREE.MeshStandardMaterial(MATIERES[matiere]), places, matiere !== "verre" && matiere !== "tapis", matiere !== "verre");
+    ajouter(geometrie(forme), materiau(matiere), places, matiere !== "verre" && matiere !== "tapis", matiere !== "verre");
   }
   for (const [{ nom }, places] of poses) {
     for (const maille of modeles?.get(nom) ?? []) {

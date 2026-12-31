@@ -12,9 +12,10 @@ import { emprisePlan } from "@/lib/plan-vectoriel/decoupe";
 import { pointDansPolygone } from "@/lib/plan-vectoriel/geometrie";
 import type { Piece, PlanVectoriel } from "@/lib/plan-vectoriel/types";
 import { Visiteur } from "@/lib/plan-vectoriel/visite";
+import { materiauxVisite } from "./decor-visite";
 import { VignettePlan } from "./vignette-plan";
 import { Meubles3D } from "./meubles-3d";
-import { creerMateriaux, Niveau3D } from "./vue-3d";
+import { Niveau3D } from "./vue-3d";
 
 const HAUTEUR_YEUX_M = 1.6;
 const CHAMP_VISION = 68;
@@ -36,34 +37,6 @@ const capDe = (q: THREE.Quaternion | DOMPointReadOnly) => {
   const devant = new THREE.Vector3(0, 0, -1).applyQuaternion(q instanceof THREE.Quaternion ? q : new THREE.Quaternion(q.x, q.y, q.z, q.w));
   return Math.atan2(-devant.x, -devant.z);
 };
-
-/** Carrelage de 60 cm : ses joints donnent l'échelle et la profondeur d'une pièce vide. */
-function textureCarrelage(): THREE.Texture {
-  const cote = 256;
-  const toile = document.createElement("canvas");
-  toile.width = toile.height = cote;
-  const c = toile.getContext("2d")!;
-  c.fillStyle = "#ffffff";
-  c.fillRect(0, 0, cote, cote);
-  c.strokeStyle = "#b9b2a6";
-  c.lineWidth = 3;
-  c.strokeRect(0, 0, cote, cote);
-  const t = new THREE.CanvasTexture(toile);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  // Les coordonnées de texture des dalles sont en mètres.
-  t.repeat.setScalar(1 / 0.6);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function materiauxVisite() {
-  const m = creerMateriaux();
-  const carrelage = textureCarrelage();
-  for (const sol of Object.values(m.sols)) sol.map = carrelage;
-  m.dalle.color.set("#FFFFFF");
-  return m;
-}
 
 /** Ce que l'écran et la boucle de rendu se partagent, hors de l'état React : il change à chaque image. */
 interface Pilotage {
