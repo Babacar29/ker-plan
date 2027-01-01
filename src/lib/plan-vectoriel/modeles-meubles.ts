@@ -44,22 +44,22 @@ interface Aspect {
   opacity?: number;
 }
 
-/** Teintes sobres : le regard doit rester sur la pièce. */
+/** Bois, terre et étoffes d'Afrique de l'Ouest, comme les meubles détaillés. */
 export const MATIERES = {
-  bois: { color: "#A97C50", roughness: 0.6 },
-  boisClair: { color: "#CDAF86", roughness: 0.65 },
+  bois: { color: "#8A5330", roughness: 0.6 },
+  boisClair: { color: "#C68F55", roughness: 0.65 },
   blanc: { color: "#F4F2EE", roughness: 0.5 },
   ceramique: { color: "#FBFBFA", roughness: 0.2 },
-  tissu: { color: "#6F7F8C", roughness: 1 },
-  coussin: { color: "#C98A5B", roughness: 1 },
-  linge: { color: "#EDE7DC", roughness: 1 },
-  couverture: { color: "#7F93A3", roughness: 1 },
-  tapis: { color: "#D8C7AE", roughness: 1 },
+  tissu: { color: "#E4D3B4", roughness: 1 },
+  coussin: { color: "#B9583A", roughness: 1 },
+  linge: { color: "#F3E8D2", roughness: 1 },
+  couverture: { color: "#A8492B", roughness: 1 },
+  tapis: { color: "#C9A06E", roughness: 1 },
   pierre: { color: "#57534E", roughness: 0.35 },
   metal: { color: "#CDD1D4", roughness: 0.35, metalness: 0.15 },
   noir: { color: "#1E2124", roughness: 0.35 },
   feuille: { color: "#4F7A4A", roughness: 0.9 },
-  terre: { color: "#B5653F", roughness: 0.9 },
+  terre: { color: "#A9502F", roughness: 0.9 },
   verre: { color: "#CFE3EA", roughness: 0.05, transparent: true, opacity: 0.35 },
 } satisfies Record<string, Aspect>;
 export type Matiere = keyof typeof MATIERES;
